@@ -306,3 +306,29 @@ input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--green); }
   .toast { left: 12px; right: 12px; transform: none; bottom: 96px; justify-content: space-between; }
 }
 label.grow { flex: 1; min-width: 120px; display: flex; flex-direction: column; gap: 4px; }
+
+/* ---------- Detalle de carrera ---------- */
+.runrow { width: 100%; background: none; border-left: 0; border-right: 0; border-bottom: 0; cursor: pointer; color: inherit; text-align: left; }
+.runrow:hover .t { color: var(--cyan); }
+.chev { color: var(--faint); font-size: 22px; margin-left: 6px; }
+.runstats { grid-template-columns: repeat(4, 1fr); }
+.runmap { height: 340px; border-radius: 14px; overflow: hidden; background: #0d1320; }
+.leaflet-container { background: #0d1320; font: inherit; }
+.leaflet-control-attribution { background: rgba(10,14,22,.7) !important; color: var(--faint) !important; font-size: 10px; }
+.leaflet-control-attribution a { color: var(--dim) !important; }
+.leaflet-bar a { background: var(--card-hi); color: var(--text); border-color: var(--line); }
+.chart.tall { height: 300px; }
+.splits { display: flex; flex-direction: column; }
+.sp { display: grid; grid-template-columns: 44px 64px 1fr 52px 48px; align-items: center; gap: 10px; padding: 8px 6px; border-top: 1px solid var(--line); cursor: pointer; border-radius: 8px; }
+.sp.head { cursor: default; border-top: 0; color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.sp:not(.head):hover, .sp.sel { background: rgba(54,214,240,.07); }
+.sp.best b { color: var(--green); }
+.spbar { height: 10px; background: rgba(255,255,255,.05); border-radius: 6px; overflow: hidden; }
+.spbar i { display: block; height: 100%; background: linear-gradient(90deg, rgba(54,214,240,.35), var(--cyan)); border-radius: 6px; }
+.aiblock { padding: 12px 14px; border-radius: 14px; background: var(--card-hi); margin-bottom: 10px; }
+.aiblock p { margin: 6px 0 0; line-height: 1.55; }
+@media (max-width: 760px) {
+  .runstats { grid-template-columns: repeat(2, 1fr); }
+  .runmap { height: 260px; }
+  .sp { grid-template-columns: 34px 56px 1fr 44px 40px; gap: 8px; }
+}

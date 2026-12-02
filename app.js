@@ -634,6 +634,148 @@ function afterSettingsCards() {
   document.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => { const [k, id] = b.dataset.cancel.split("|"); act(b, async () => { await unqueue(k, id, "cancelar"); }, "Cancelado"); });
 }
 
+// ---------- Detalle de una carrera ----------
+const ZC = ["#7f8aa3", C.green, C.yellow, C.orange, C.red];
+const zoneOf = (hr) => hr == null ? null : hr < 142 ? 1 : hr <= 156 ? 2 : hr <= 166 ? 3 : hr <= 176 ? 4 : 5;
+const durStr = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; };
+S.runCache = S.runCache || {};
+
+async function openRun(id) {
+  S.runId = String(id); S.runView = S.runView || "pace";
+  if (S.tab !== "carrera") S.tab = "carrera";
+  try { history.pushState({ run: S.runId }, "", "#carrera/" + S.runId); } catch {}
+  render(); window.scrollTo(0, 0);
+  if (S.runCache[S.runId]) return;
+  S.runCache[S.runId] = "loading";
+  try { S.runCache[S.runId] = await gh(`carreras/${S.runId}.json`, { raw: true }); }
+  catch (e) { S.runCache[S.runId] = e.status === 404 ? "missing" : "error"; }
+  if (S.runId && S.tab === "carrera") render();
+}
+function closeRun() {
+  S.runId = null;
+  try { if (location.hash.startsWith("#carrera/")) history.pushState({}, "", location.pathname); } catch {}
+  render(); window.scrollTo(0, 0);
+}
+window.addEventListener("popstate", () => { const m = location.hash.match(/^#carrera\/(\d+)/); if (m) { S.runId = m[1]; S.tab = "carrera"; } else S.runId = null; render(); });
+
+function viewRun() {
+  const id = S.runId, sum = runsList().find((r) => String(r.id) === id) || {};
+  const det = typeof S.runCache[id] === "object" ? S.runCache[id] : null, state = S.runCache[id];
+  const r = { ...sum, ...(det || {}) };
+  const ai = det ? det.analisis || {} : (L().analisis_carreras || []).find((x) => String(x.id) === id) || {};
+  const splits = det ? det.parciales || [] : (sum.parciales || []).map((p, i) => ({ n: i + 1, km: p.km, ritmo: p.ritmo, ritmo_s: paceSec(p.ritmo), fc: p.fc }));
+  const durS = r.duracion_s || (r.duracion_min || 0) * 60;
+  const d = r.inicio ? new Date(r.inicio) : null;
+  const z2 = r.pct_z2 ?? r.pct_tiempo_z2, over = r.pct_sobre_z2 ?? r.pct_tiempo_sobre_z2;
+  const full = splits.filter((p) => p.km >= 0.95 && p.ritmo_s);
+  const fast = full.length ? Math.min(...full.map((p) => p.ritmo_s)) : null, slow = full.length ? Math.max(...full.map((p) => p.ritmo_s)) : null;
+  const zones = det ? det.zonas || [] : [], zTot = zones.reduce((a, z) => a + z.s, 0);
+  const runs = runsList(), idx = runs.findIndex((x) => String(x.id) === id);
+  const prev = runs[idx + 1], next = runs[idx - 1];
+  const note = state === "loading" ? `<div class="muted">Cargando el detalle…</div>` : state === "missing" ? `<div class="pending">El detalle completo (gráficas, recorrido y zonas) llega con Halo 2.11: ábrela una vez y aparecerá aquí.</div>` : state === "error" ? `<div class="pending">No se pudo cargar el detalle. Prueba a actualizar.</div>` : "";
+
+  return `<div class="grid">
+    <div class="c12 row between wrap" style="gap:10px">
+      <button class="btn ghost" id="runBack">‹ Todas las carreras</button>
+      <div class="row" style="gap:8px">${prev ? `<button class="btn ghost small" data-run="${prev.id}">‹ Anterior</button>` : ""}${next ? `<button class="btn ghost small" data-run="${next.id}">Siguiente ›</button>` : ""}</div>
+    </div>
+    <section class="card hero c12" style="--accent:${C.cyan}">
+      <div class="row between wrap" style="gap:12px;align-items:flex-start">
+        <div><div class="label">${d ? dayName(d, { weekday: "long", day: "numeric", month: "long" }) + " · " + d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : ""}</div>
+          <h2 style="margin:4px 0 6px;font-size:26px">${esc(cleanName(r.nombre || "Carrera"))}</h2>
+          <div class="faint">${[r.zapatillas && "👟 " + esc(r.zapatillas), r.dispositivo && "⌚️ " + esc(r.dispositivo), r.temperatura != null && "🌡️ " + fmt(r.temperatura) + " °C"].filter(Boolean).join(" · ")}</div></div>
+        ${z2 != null ? `<div class="pill" style="color:${z2 >= 50 ? C.green : C.yellow};font-size:14px;padding:8px 12px">${z2} % en Z2${over ? ` · ${over} % por encima` : ""}</div>` : ""}
+      </div>
+      <div class="tiles runstats" style="margin-top:16px">
+        ${tile("Distancia", fmt(r.km, 2), "km", C.cyan)}${tile("Tiempo", durStr(durS), "", "#fff")}${tile("Ritmo medio", esc(r.ritmo_medio || r.ritmo_min_km || "—"), "/km", C.cyan, r.ritmo_max ? `máx. ${r.ritmo_max}/km` : "")}
+        ${tile("Pulso medio", fmt(r.fc_media), "ppm", ZC[(zoneOf(r.fc_media) || 1) - 1], r.fc_max ? `máx. ${fmt(r.fc_max)}` : "")}${tile("Desnivel", "+" + fmt(r.desnivel_m), "m", C.yellow, r.desnivel_bajada_m != null ? `−${fmt(r.desnivel_bajada_m)} m` : "")}
+        ${tile("Cadencia", fmt(r.cadencia), "ppm", C.purple, r.zancada_cm ? `zancada ${fmt(r.zancada_cm)} cm` : "")}${tile("Efecto aeróbico", fmt(r.efecto_aerobico, 1), "", C.green, r.efecto_anaerobico ? `anaeróbico ${fmt(r.efecto_anaerobico, 1)}` : "")}${tile("Calorías", fmt(r.kcal), "kcal", C.orange, r.carga || r.carga_garmin ? `carga ${fmt(r.carga || r.carga_garmin)}` : "")}
+      </div>
+      ${note ? `<div style="margin-top:12px">${note}</div>` : ""}
+    </section>
+    ${det && (det.recorrido || []).length > 1 ? card("c6", "Recorrido", C.orange, `<div id="runMap" class="runmap"></div><div class="faint" style="margin-top:8px">Pasa el dedo o el ratón por la gráfica para ver dónde ibas.</div>`) : ""}
+    ${det && (det.muestras || {}).km?.length ? card(det.recorrido?.length > 1 ? "c6" : "c12", "Gráfica", C.cyan, `<div class="seg" style="margin-bottom:10px">${[["pace", "Ritmo y pulso"], ["alt", "Altitud"]].map(([k, l]) => `<button data-rv="${k}" class="${S.runView === k ? "on" : ""}">${l}</button>`).join("")}</div><div class="chart tall"><canvas id="chRun"></canvas></div><div id="runHover" class="faint" style="min-height:18px;margin-top:6px"></div>`) : ""}
+    ${splits.length ? card(zones.length ? "c8" : "c12", "Parciales", C.cyan, `<div class="splits"><div class="sp head"><span>Km</span><span>Ritmo</span><span></span><span>Pulso</span><span>Desn.</span></div>
+      ${splits.map((p) => { const w = p.ritmo_s && fast && slow ? Math.max(0.12, Math.min(1, slow === fast ? 1 : 0.35 + 0.65 * (slow - p.ritmo_s) / (slow - fast))) : 0.5; const z = zoneOf(p.fc);
+        return `<div class="sp ${p.ritmo_s === fast && full.length > 1 ? "best" : ""}" data-split="${p.n}"><span class="faint">${p.km < 0.95 ? fmt(p.km, 2) : p.n}</span><b class="num">${esc(p.ritmo)}</b><span class="spbar"><i style="width:${Math.round(w * 100)}%"></i></span><span style="color:${z ? ZC[z - 1] : C.dim}">${fmt(p.fc)}</span><span class="faint">${p.desnivel != null ? "+" + fmt(p.desnivel) : ""}</span></div>`; }).join("")}</div>
+      ${fast ? `<div class="faint" style="margin-top:8px">Km más rápido ${paceStr(fast)}/km · más lento ${paceStr(slow)}/km · diferencia ${fmt(slow - fast)} s</div>` : ""}`) : ""}
+    ${zones.length ? card("c4", "Zonas de pulso", C.green, `${zones.slice().reverse().map((z) => `<div style="margin-bottom:10px"><div class="row between"><span><b style="color:${ZC[z.zona - 1]}">Z${z.zona}</b> <span class="faint">${z.desde ? "desde " + fmt(z.desde) + " ppm" : ""}</span></span><span class="num">${durStr(z.s)} <span class="faint">${zTot ? Math.round(100 * z.s / zTot) : 0} %</span></span></div>${bar(zTot ? z.s / zTot : 0, ZC[z.zona - 1])}</div>`).join("")}<div class="faint">Tu Z2 para rodajes: 142–156 ppm.</div>`) : ""}
+    ${ai.claude || ai.iphone ? card("c12", "Análisis", C.purple, `${ai.claude ? `<div class="aiblock"><div class="label">Claude</div><p>${esc(ai.claude)}</p></div>` : ""}${ai.iphone ? `<div class="aiblock"><div class="label">Halo (en tu iPhone)</div><p>${esc(ai.iphone)}</p></div>` : ""}`) : ""}
+  </div>`;
+}
+
+function loadLeaflet() {
+  if (window.L && window.L.map) return Promise.resolve(window.L);
+  if (S._leaflet) return S._leaflet;
+  S._leaflet = new Promise((ok, ko) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(css);
+    const js = document.createElement("script"); js.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js";
+    js.onload = () => ok(window.L); js.onerror = ko; document.head.appendChild(js);
+  });
+  return S._leaflet;
+}
+
+function afterRun() {
+  $("#runBack").onclick = closeRun;
+  document.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => openRun(b.dataset.run));
+  document.querySelectorAll("[data-rv]").forEach((b) => b.onclick = () => { S.runView = b.dataset.rv; const y = window.scrollY; render(); window.scrollTo(0, y); });
+  const det = S.runCache[S.runId];
+  if (typeof det !== "object" || !det) return;
+  const track = (det.recorrido || []).filter((p) => p[0] != null);
+  let marker = null;
+  const mapEl = $("#runMap");
+  if (mapEl && track.length > 1) {
+    const svgFallback = () => {
+      const lats = track.map((p) => p[0]), lons = track.map((p) => p[1]);
+      const [a, b, c, d] = [Math.min(...lats), Math.max(...lats), Math.min(...lons), Math.max(...lons)];
+      const k = Math.cos(((a + b) / 2) * Math.PI / 180), W = (d - c) * k || 1e-6, H = b - a || 1e-6, sc = 300 / Math.max(W, H);
+      const pts = track.map((p) => `${((p[1] - c) * k * sc + 10).toFixed(1)},${((b - p[0]) * sc + 10).toFixed(1)}`).join(" ");
+      mapEl.innerHTML = `<svg viewBox="0 0 ${W * sc + 20} ${H * sc + 20}" style="width:100%;height:100%"><polyline points="${pts}" fill="none" stroke="${C.cyan}" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+    };
+    loadLeaflet().then((Lf) => {
+      if (!document.body.contains(mapEl)) return;
+      const map = Lf.map(mapEl, { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
+      Lf.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 19, attribution: "© OpenStreetMap · © CARTO" }).addTo(map);
+      const line = Lf.polyline(track, { color: C.cyan, weight: 5, opacity: .95 }).addTo(map);
+      Lf.circleMarker(track[0], { radius: 7, color: "#fff", weight: 2, fillColor: C.green, fillOpacity: 1 }).addTo(map).bindTooltip("Salida");
+      Lf.circleMarker(track[track.length - 1], { radius: 7, color: "#fff", weight: 2, fillColor: C.red, fillOpacity: 1 }).addTo(map).bindTooltip("Llegada");
+      marker = Lf.circleMarker(track[0], { radius: 8, color: "#fff", weight: 3, fillColor: C.orange, fillOpacity: 1, opacity: 0, fillOpacity: 0 }).addTo(map);
+      map.fitBounds(line.getBounds(), { padding: [20, 20] });
+      S._runMarker = marker;
+    }).catch(svgFallback);
+  }
+  const m = det.muestras || {};
+  if (!(m.km || []).length) return;
+  const kmTot = m.km[m.km.length - 1] || det.km || 1;
+  const hover = (i) => {
+    const el = $("#runHover"); if (!el || i == null) return;
+    el.innerHTML = `Km <b>${fmt(m.km[i], 2)}</b> · ${durStr(m.s[i])} · ritmo <b style="color:${C.cyan}">${paceStr(m.ritmo[i])}</b>/km · pulso <b style="color:${ZC[(zoneOf(m.fc[i]) || 1) - 1]}">${fmt(m.fc[i])}</b>${m.alt[i] != null ? ` · ${fmt(m.alt[i])} m` : ""}`;
+    const mk = S._runMarker;
+    if (mk && track.length) { const p = track[Math.min(track.length - 1, Math.round((m.km[i] / kmTot) * (track.length - 1)))]; mk.setLatLng(p); mk.setStyle({ opacity: 1, fillOpacity: 1 }); }
+  };
+  const labels = m.km.map((k) => fmt(k, 1));
+  // Ritmo suavizado (media móvil) para que no salgan picos al parar
+  const smooth = (arr, n = 4) => arr.map((_, i) => { const w = arr.slice(Math.max(0, i - n), i + n + 1).filter((v) => v != null && v < 900); return w.length ? w.reduce((a, b) => a + b, 0) / w.length : null; });
+  const cfgCommon = { animation: false, interaction: { mode: "index", intersect: false }, onHover: (e, els) => { if (els.length) hover(els[0].index); },
+    plugins: { legend: { display: S.runView === "pace" }, tooltip: { enabled: false } }, elements: { point: { radius: 0 } } };
+  if (S.runView === "alt") {
+    chart("chRun", { type: "line", data: { labels, datasets: [{ label: "Altitud", data: m.alt, borderColor: C.yellow, backgroundColor: "rgba(255,199,51,.15)", fill: true, tension: .3, borderWidth: 2 }] },
+      options: { ...cfgCommon, scales: { x: { ticks: { maxTicksLimit: 8, callback: function (v) { return this.getLabelForValue(v) + " km"; } }, grid: { display: false } }, y: { ticks: { callback: (v) => v + " m" } } } } });
+  } else {
+    chart("chRun", { type: "line", data: { labels, datasets: [
+      { label: "Ritmo", data: smooth(m.ritmo), borderColor: C.cyan, yAxisID: "y", tension: .3, borderWidth: 2.5 },
+      { label: "Pulso", data: m.fc, borderColor: C.red, yAxisID: "y1", tension: .3, borderWidth: 1.8 }] },
+      options: { ...cfgCommon, scales: { x: { ticks: { maxTicksLimit: 8, callback: function (v) { return this.getLabelForValue(v) + " km"; } }, grid: { display: false } },
+        y: { reverse: true, ticks: { callback: (v) => paceStr(v) }, title: { display: true, text: "ritmo /km", color: C.cyan } },
+        y1: { position: "right", grid: { display: false }, ticks: { color: C.red }, title: { display: true, text: "ppm", color: C.red } } } } });
+  }
+  hover(0);
+  document.querySelectorAll("[data-split]").forEach((row) => row.onclick = () => {
+    const n = Number(row.dataset.split), target = n - 0.5, i = m.km.reduce((best, k, j) => Math.abs(k - target) < Math.abs(m.km[best] - target) ? j : best, 0);
+    document.querySelectorAll("[data-split]").forEach((x) => x.classList.toggle("sel", x === row)); hover(i);
+  });
+}
+
 // ---------- Vistas ----------
 function viewHoy() {
   const d = L(), h = d.hoy || {}, n = (d.sueno_7_noches || []).slice(-1)[0] || {};
@@ -744,6 +886,7 @@ function afterSueno() {
 
 function runsList() { return (L().actividades_28d || []).filter((a) => /running|treadmill/.test(a.tipo || "")); }
 function viewCarrera() {
+  if (S.runId) return viewRun();
   const runs = runsList(), shoes = (L().zapatillas || []).filter((z) => z.activa), pred = L().predicciones || {};
   const km = runs.reduce((a, r) => a + (r.km || 0), 0);
   const z2 = runs.filter((r) => r.fc_media >= 138 && r.fc_media <= 158).length;
@@ -758,8 +901,8 @@ function viewCarrera() {
       <div class="faint" style="margin-top:10px">Para rutas desde casa, usa Halo en el iPhone (Carrera → Rutas).</div>`; })())}
     ${card("c7", "Carreras", C.cyan, runs.length ? `<div class="list">${runs.map((r) => {
       const d = new Date(r.inicio), inZ2 = r.fc_media >= 138 && r.fc_media <= 158;
-      return `<div class="item"><span class="icon">🏃</span><div class="grow"><div class="t">${esc(cleanName(r.nombre))}</div><div class="faint">${dayName(d, { weekday: "short", day: "numeric", month: "short" })} · ${fmt(r.duracion_min)}′ · TE ${fmt(r.efecto_aerobico, 1)}</div></div>
-        <div style="text-align:right"><div class="num" style="font-size:18px">${fmt(r.km, 2)} km</div><div class="faint">${esc(r.ritmo_min_km)} /km · <span style="color:${inZ2 ? C.green : C.yellow}">${fmt(r.fc_media)} ppm</span></div></div></div>`;
+      return `<button class="item runrow" data-run="${r.id}"><span class="icon">🏃</span><div class="grow" style="text-align:left"><div class="t">${esc(cleanName(r.nombre))}</div><div class="faint">${dayName(d, { weekday: "short", day: "numeric", month: "short" })} · ${fmt(r.duracion_min)}′ · TE ${fmt(r.efecto_aerobico, 1)}</div></div>
+        <div style="text-align:right"><div class="num" style="font-size:18px">${fmt(r.km, 2)} km</div><div class="faint">${esc(r.ritmo_min_km)} /km · <span style="color:${inZ2 ? C.green : C.yellow}">${fmt(r.fc_media)} ppm</span></div></div><span class="chev">›</span></button>`;
     }).join("")}</div>` : `<div class="empty">Sin carreras en las últimas 4 semanas.</div>`)}
     <div class="c5 stack" style="gap:16px">
       ${card("", "Eficiencia aeróbica", C.green, `<div class="chart short"><canvas id="chEff"></canvas></div><div class="faint">Ritmo de cada rodaje llevado a 150 ppm. Más arriba = más rápido con el mismo pulso.</div>`)}
@@ -769,7 +912,9 @@ function viewCarrera() {
   </div>`;
 }
 function afterCarrera() {
+  if (S.runId) return afterRun();
   afterPace();
+  document.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => openRun(b.dataset.run));
   const runs = runsList().slice().reverse();
   const weeks = {};
   runs.forEach((r) => { const d = new Date(r.inicio), m = addDays(d, -((d.getDay() + 6) % 7)); const k = ymd(m); weeks[k] = (weeks[k] || 0) + r.km; });
@@ -1074,7 +1219,7 @@ function render() {
       ${age > 360 ? `<div class="card" style="--accent:${C.yellow};margin-bottom:16px;padding:12px 16px"><span style="color:${C.yellow}">Abre Halo en el iPhone para traer los datos nuevos de Garmin.</span></div>` : ""}
       ${body}</main>
     <nav class="tabbar">${TABS.filter(([id]) => id !== "ajustes").map(([id, label]) => `<button data-tab="${id}" class="${S.tab === id ? "on" : ""}">${I[id]}<span>${label}</span></button>`).join("")}</nav></div>`;
-  document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); });
+  document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; S.runId = null; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); });
   document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { S.tab = b.dataset.go; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); });
   document.querySelectorAll("[data-htog]").forEach((b) => b.onclick = () => toggleHabit(b.dataset.htog, b));
   document.querySelectorAll("[data-rest]").forEach((b) => b.onclick = () => toggleRest(b.dataset.rest, b));
@@ -1085,7 +1230,7 @@ function render() {
 
 chartDefaults();
 render();
-load();
+load().then(() => { const mh = location.hash.match(/^#carrera\/(\d+)/); if (mh) openRun(mh[1]); });
 // Se actualiza sola cada 5 minutos y al volver a la pestaña.
 setInterval(() => S.token && load(true), 5 * 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.token && (!S.loadedAt || Date.now() - S.loadedAt > 60000)) load(true); });
