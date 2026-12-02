@@ -5,7 +5,15 @@
 const REPO = "angelperpoz-cmyk/halo-datos";
 const API = "https://api.github.com/repos/" + REPO + "/contents/";
 const GOALS = { kcal: 2180, protein: 110, carbs: 250, fat: 70, steps: 10000, weight: 85, sleep: 8 };
-const CAT = window.HALO_CATALOG || [];
+const BASE_CAT = window.HALO_CATALOG || [];
+let CAT = BASE_CAT;
+/** El catálogo de verdad viene de la app (incluye tus alimentos propios); el de catalog.js es el de reserva. */
+function syncCatalog() {
+  const al = (S.latest || {}).alimentos;
+  if (!Array.isArray(al) || !al.length) { CAT = BASE_CAT; return; }
+  CAT = al.map((a) => { const b = BASE_CAT.find((c) => c.id === a.id) || {};
+    return { id: a.id, emoji: b.emoji || "🍽️", name: a.nombre, unit: a.racion, kcal: a.kcal, protein: a.proteina_g, carbs: a.hidratos_g, fat: a.grasa_g, pack: a.paquete, unitsPerPack: a.raciones_paquete, section: b.section }; });
+}
 
 // ---------- Utilidades ----------
 const $ = (s, el = document) => el.querySelector(s);
@@ -65,6 +73,7 @@ async function load(silent = false) {
   try {
     const [latest, ent] = await Promise.all([gh("latest.json", { raw: true }), gh("entrada.json")]);
     S.latest = latest;
+    syncCatalog();
     S.entrada = JSON.parse(b64dec(ent.content));
     S.sha = ent.sha;
     S.error = null; S.loadedAt = new Date();
@@ -92,28 +101,35 @@ async function send(mutate, message) {
   throw new Error("Conflicto al guardar");
 }
 
-function toast(msg) {
+function toast(msg, undo) {
   document.querySelectorAll(".toast").forEach((t) => t.remove());
-  const t = document.createElement("div"); t.className = "toast"; t.textContent = msg;
-  document.body.appendChild(t); setTimeout(() => t.remove(), 3200);
+  const t = document.createElement("div"); t.className = "toast";
+  const span = document.createElement("span"); span.textContent = msg; t.appendChild(span);
+  if (typeof undo === "function") {
+    const b = document.createElement("button"); b.className = "btn ghost small"; b.textContent = "Deshacer";
+    b.onclick = async () => { t.remove(); try { await undo(); render(); toast("Deshecho"); } catch { toast("No se pudo deshacer"); } };
+    t.appendChild(b);
+  }
+  document.body.appendChild(t); setTimeout(() => t.remove(), undo ? 7000 : 3200);
 }
 
 // ---------- Datos derivados ----------
 const L = () => S.latest || {};
 const today = () => ymd(new Date());
-const webPending = (key, pred = () => true) => ((S.entrada || {})[key] || []).filter((x) => x.origen === "web" && pred(x));
 const generated = () => L().generado ? new Date(L().generado) : null;
 
 function foodToday() {
   const c = (L().hoy || {}).comida || {};
   const logged = (L().fecha === today() ? c.apuntado_en_halo : []) || [];
-  const loggedKeys = new Set(logged.map((x) => `${x.nombre}|${x.hora}`));
-  const pend = webPending("comidas", (x) => x.fecha && x.fecha.startsWith(today())).filter((x) => {
-    const d = new Date(x.fecha), h = `${d.getHours()}:${pad(d.getMinutes())}`;
-    return !loggedKeys.has(`${x.nombre}|${h}`) && !(generated() && generated() > new Date(new Date(x.fecha).getTime() + 30 * 60000) && logged.some((l) => l.nombre === x.nombre));
-  });
+  const pend = queued("comidas", (x) => x.fecha && x.fecha.startsWith(today()));
   const base = L().fecha === today() ? c : {};
-  const sum = (k1, k2) => (base[k1] || 0) + pend.reduce((a, x) => a + (x[k2] || 0), 0);
+  // Borrados y cambios que aún no ha aplicado Halo
+  const orig = Object.fromEntries((((L().comidas_14d || {})[today()]) || []).map((x) => [x.id, x]));
+  const adj = { kcal: 0, proteina_g: 0, hidratos_g: 0, grasa_g: 0 };
+  queued("correcciones", (x) => (x.tipo === "borrar_comida" || x.tipo === "editar_comida") && orig[x.entrada]).forEach((x) => {
+    const o = orig[x.entrada]; Object.keys(adj).forEach((k) => { adj[k] += x.tipo === "borrar_comida" ? -(o[k] || 0) : x[k] != null ? x[k] - (o[k] || 0) : 0; });
+  });
+  const sum = (k1, k2) => (base[k1] || 0) + (adj[k2] || 0) + pend.reduce((a, x) => a + (x[k2] || 0), 0);
   return {
     logged, pend,
     kcal: sum("kcal", "kcal"), protein: sum("proteina_g", "proteina_g"),
@@ -209,9 +225,414 @@ const I = {
   fuerza: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12"/></svg>',
   dieta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3v8a2 2 0 0 0 4 0V3M9 11v10M17 3c-2 1-3 3-3 6s1 4 3 4v8"/></svg>',
   turnos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8.5 15l2 2 4-4"/></svg>',
   ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
 };
-const TABS = [["hoy", "Hoy"], ["sueno", "Sueño"], ["carrera", "Carrera"], ["fuerza", "Fuerza"], ["dieta", "Dieta"], ["turnos", "Turnos"], ["ajustes", "Ajustes"]];
+const TABS = [["hoy", "Hoy"], ["plan", "Plan"], ["sueno", "Sueño"], ["carrera", "Carrera"], ["fuerza", "Fuerza"], ["dieta", "Dieta"], ["turnos", "Turnos"], ["ajustes", "Ajustes"]];
+
+// ---------- Bandeja: lo que la web manda y Halo aún no ha leído ----------
+let _procSrc = null, _proc = new Set();
+const processedSet = () => { if (_procSrc !== S.latest) { _procSrc = S.latest; _proc = new Set(L().bandeja_procesada || []); } return _proc; };
+function isQueued(x) {
+  if (!x || !x.id) return false;
+  if (L().bandeja_procesada) return !processedSet().has(x.id);
+  const g = generated(); return !g || !x.creado || new Date(x.creado) > g;
+}
+const queued = (key, pred = () => true) => ((S.entrada || {})[key] || []).filter((x) => isQueued(x) && pred(x));
+const QUEUE_KEYS = { comidas: "Comida", pesos_gym: "Peso de gimnasio", habitos: "Hábito", turnos: "Turno", pesadas: "Pesada", objetivos: "Objetivos", garmin: "Calendario de Garmin", correcciones: "Corrección" };
+const stamp = (item, p) => ({ id: uid(p), ...item, origen: "web", creado: new Date().toISOString() });
+
+async function enqueue(key, item, label) {
+  const it = stamp(item, key.slice(0, 3));
+  await send((o) => { (o[key] = o[key] || []).push(it); }, label);
+  return it;
+}
+async function unqueue(key, ids, label = "deshacer") {
+  const set = new Set([].concat(ids));
+  await send((o) => { o[key] = (o[key] || []).filter((x) => !set.has(x.id)); }, label);
+}
+/** Guarda, avisa y ofrece deshacer. `run` devuelve la función de deshacer (o nada). */
+async function act(btn, run, okMsg) {
+  if (btn) btn.disabled = true;
+  try { const undo = await run(); render(); toast(okMsg, undo); }
+  catch (e) { console.error(e); toast("No se pudo guardar. Prueba otra vez."); if (btn) btn.disabled = false; }
+}
+
+// ---------- Ajustes de la app (con lo pendiente encima) ----------
+function queuedSetting(key) { return queued("correcciones", (x) => x.tipo === "ajuste" && x.clave === key).pop(); }
+function appSetting(key) { const q = queuedSetting(key); return q ? q.valor : (L().ajustes_app || {})[key]; }
+async function setSetting(key, value, label) {
+  const it = stamp({ tipo: "ajuste", clave: key, ...(value === undefined ? {} : { valor: value }) }, "aj");
+  await send((o) => { o.correcciones = (o.correcciones || []).filter((x) => !(x.tipo === "ajuste" && x.clave === key && isQueued(x))); o.correcciones.push(it); }, label);
+  return () => unqueue("correcciones", it.id);
+}
+const fixItem = (obj, label) => enqueue("correcciones", obj, label);
+
+// Descansos
+const defaultRest = (date) => [0, 3].includes(parseYmd(date).getDay());
+function isRest(date) {
+  const q = queuedSetting("rest.manual." + date);
+  if (q) return typeof q.valor === "boolean" ? q.valor : defaultRest(date);
+  const v = (L().ajustes_app || {})["rest.manual." + date];
+  if (typeof v === "boolean") return v;
+  const base = L().fecha || today(), d14 = L().descansos_14d;
+  if (d14 && date >= base && date < ymd(addDays(parseYmd(base), 14))) return d14.includes(date);
+  return defaultRest(date);
+}
+async function toggleRest(date, btn) {
+  const on = !isRest(date), d = dayName(parseYmd(date), { weekday: "long", day: "numeric" });
+  await act(btn, () => setSetting("rest.manual." + date, on, `${on ? "descanso" : "entreno"} ${date}`), on ? `${d}: descanso` : `${d}: día de entreno`);
+}
+
+// Hábitos
+function habitList() {
+  const d = L(), f = foodToday(), g = goals(), h = d.hoy || {};
+  const base = d.fecha === today() && d.habitos_hoy ? d.habitos_hoy : [
+    { id: "creatina", titulo: "Creatina con el café" }, ...(new Date().getDay() === 3 ? [{ id: "pesada", titulo: "Pesada en ayunas" }] : []),
+    { id: "proteina", titulo: `Proteína ≥ ${g.protein} g`, auto: true }, { id: "pasos", titulo: "10.000 pasos", auto: true },
+    { id: "magnesio", titulo: "Magnesio (2 cápsulas)" }, { id: "dormir", titulo: "En la cama a su hora" }];
+  const key = "habits." + today(), q = queuedSetting(key);
+  const manual = new Set(Array.isArray(appSetting(key)) ? appSetting(key) : []);
+  queued("habitos", (x) => x.fecha === today()).forEach((x) => manual.add(x.habito));
+  const emoji = { creatina: "☕️", pesada: "⚖️", proteina: "🍗", pasos: "🚶", magnesio: "💊", dormir: "🛏️" };
+  return base.map((x) => {
+    const auto = x.auto ?? ["proteina", "pasos"].includes(x.id);
+    const on = x.id === "proteina" ? f.protein >= g.protein : x.id === "pasos" ? (h.pasos || 0) >= (h.objetivo_pasos || GOALS.steps) : auto ? !!x.hecho : manual.has(x.id);
+    return { ...x, auto, on, emoji: emoji[x.id] || "✓", pending: !!q && !auto };
+  });
+}
+async function toggleHabit(id, btn) {
+  const key = "habits." + today();
+  const set = new Set(Array.isArray(appSetting(key)) ? appSetting(key) : []);
+  queued("habitos", (x) => x.fecha === today()).forEach((x) => set.add(x.habito));
+  const on = !set.has(id); on ? set.add(id) : set.delete(id);
+  await act(btn, () => setSetting(key, [...set], `hábito ${id}`), on ? "Hábito hecho ✓" : "Hábito desmarcado");
+}
+
+// ---------- Calendario de Garmin ----------
+const isRunName = (n) => /rodaje|carrera|z2|series|tirada|run|progresiv|calidad/i.test(n || "");
+const canEditGarmin = () => Array.isArray(L().entrenos_garmin) && (L().garmin_programado || []).every((g) => "programado_id" in g);
+function garminWeek() {
+  const lib = L().entrenos_garmin || [];
+  let items = (L().garmin_programado || []).map((g) => ({ ...g, nombre: cleanName(g.entreno), carrera: g.carrera ?? isRunName(g.entreno), key: "g" + (g.programado_id ?? g.fecha + g.entreno) }));
+  queued("garmin").forEach((a) => {
+    if (a.accion === "quitar") items = items.map((x) => x.programado_id === a.programado ? { ...x, removed: true, queueId: a.id } : x);
+    else if (a.accion === "mover") items = items.map((x) => x.programado_id === a.programado ? { ...x, from: x.fecha, fecha: a.fecha, pending: true, queueId: a.id } : x);
+    else if (a.accion === "programar") {
+      const w = lib.find((w) => w.id === a.entreno) || {}, n = w.nombre || a.nombre || "Entreno";
+      items.push({ fecha: a.fecha, entreno: n, nombre: cleanName(n), entreno_id: a.entreno, carrera: w.carrera ?? isRunName(n), pending: true, queueId: a.id, isNew: true, key: "q" + a.id });
+    }
+  });
+  return items;
+}
+const findWk = (key) => garminWeek().find((x) => x.key === key);
+async function scheduleWorkout(w, date, btn) {
+  await act(btn, async () => { const it = await enqueue("garmin", { accion: "programar", entreno: w.id, fecha: date, nombre: w.nombre, carrera: w.carrera }, `programar ${w.nombre}`); return () => unqueue("garmin", it.id); },
+    `${cleanName(w.nombre)} → ${dayName(parseYmd(date), { weekday: "long", day: "numeric" })}`);
+}
+async function removeWorkout(x, btn) {
+  if (x.isNew) return act(btn, async () => { await unqueue("garmin", x.queueId, "quitar"); }, "Quitado");
+  await act(btn, async () => {
+    const it = stamp({ accion: "quitar", programado: x.programado_id, entreno: x.entreno_id, nombre: x.nombre, desde: x.fecha }, "gar");
+    await send((o) => { o.garmin = (o.garmin || []).filter((a) => !(isQueued(a) && a.programado === x.programado_id)); o.garmin.push(it); }, `quitar ${x.nombre}`);
+    return () => unqueue("garmin", it.id);
+  }, `${x.nombre}: se quitará de Garmin`);
+}
+async function moveWorkout(x, date, btn) {
+  if (x.fecha === date) return;
+  const label = `${x.nombre} → ${dayName(parseYmd(date), { weekday: "long", day: "numeric" })}`;
+  if (x.isNew) return act(btn, async () => { await send((o) => { (o.garmin || []).forEach((a) => { if (a.id === x.queueId) a.fecha = date; }); }, label); }, label);
+  const original = x.from || x.fecha;
+  await act(btn, async () => {
+    const it = stamp({ accion: "mover", programado: x.programado_id, entreno: x.entreno_id, fecha: date, nombre: x.nombre, desde: original }, "gar");
+    await send((o) => {
+      o.garmin = (o.garmin || []).filter((a) => !(isQueued(a) && a.accion === "mover" && a.programado === x.programado_id));
+      if (date !== original) o.garmin.push(it);
+    }, label);
+    return date !== original ? () => unqueue("garmin", it.id) : null;
+  }, label);
+}
+
+// ---------- Hojas (modales) ----------
+function sheet(html, onMount) {
+  const m = document.createElement("div"); m.className = "modal";
+  m.innerHTML = `<div class="sheet">${html}</div>`;
+  document.body.appendChild(m);
+  const close = () => m.remove();
+  m.onclick = (e) => { if (e.target === m) close(); };
+  m.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  m.querySelectorAll("[data-close]").forEach((b) => b.onclick = close);
+  onMount && onMount(m, close);
+  return m;
+}
+const next8 = () => [...Array(8)].map((_, i) => ymd(addDays(new Date(), i)));
+const shortDay = (date) => date === today() ? "Hoy" : date === ymd(addDays(new Date(), 1)) ? "Mañana" : dayName(parseYmd(date), { weekday: "short", day: "numeric" });
+
+function openLibrary(date, hint = "all", query = "") {
+  const lib = L().entrenos_garmin || [];
+  if (!lib.length) return toast("Actualiza Halo a la 2.11 para programar entrenos desde aquí");
+  let filter = hint, q = query, day = date || today();
+  sheet(`<h2>Programar entreno</h2><div class="faint" style="margin-bottom:12px">De tus entrenos guardados en Garmin. Halo lo pone en tu calendario al abrirse.</div>
+    <label class="label">Día</label><select id="lbDay" style="margin:4px 0 12px">${next8().map((d) => `<option value="${d}" ${d === day ? "selected" : ""}>${shortDay(d)}${isRest(d) ? " · descanso" : ""}</option>`).join("")}</select>
+    <div class="row" style="gap:8px;margin-bottom:10px"><input type="search" id="lbQ" placeholder="Buscar…" value="${esc(q)}"><div class="seg" id="lbF">${[["all", "Todos"], ["run", "Carrera"], ["gym", "Fuerza"]].map(([k, l]) => `<button data-f="${k}" class="${k === filter ? "on" : ""}">${l}</button>`).join("")}</div></div>
+    <div class="list" id="lbList" style="max-height:46vh;overflow:auto"></div>
+    <button class="btn ghost" data-close style="width:100%;margin-top:12px">Cerrar</button>`, (m, close) => {
+    const draw = () => {
+      const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+      const list = lib.filter((w) => (filter === "all" || (filter === "run") === !!w.carrera) && words.every((x) => w.nombre.toLowerCase().includes(x)));
+      $("#lbList", m).innerHTML = list.map((w) => `<button class="item pick" data-w="${w.id}"><span class="icon">${w.carrera ? "🏃" : "🏋️"}</span><div class="grow t" style="text-align:left">${esc(cleanName(w.nombre))}</div><span class="faint">Programar</span></button>`).join("") || `<div class="empty">No hay entrenos con eso.</div>`;
+      m.querySelectorAll("[data-w]").forEach((b) => b.onclick = async () => { const w = lib.find((x) => String(x.id) === b.dataset.w); close(); await scheduleWorkout(w, $("#lbDay", m)?.value || day, null); });
+    };
+    $("#lbQ", m).oninput = (e) => { q = e.target.value; draw(); };
+    $("#lbDay", m).onchange = (e) => { day = e.target.value; };
+    m.querySelectorAll("[data-f]").forEach((b) => b.onclick = () => { filter = b.dataset.f; m.querySelectorAll("[data-f]").forEach((x) => x.classList.toggle("on", x === b)); draw(); });
+    draw(); setTimeout(() => $("#lbQ", m).focus(), 40);
+  });
+}
+function openDayPicker(x) {
+  const map = shiftsMap();
+  sheet(`<h2>Mover «${esc(x.nombre)}»</h2><div class="faint" style="margin-bottom:12px">Elige el nuevo día.</div>
+    <div class="daypick">${next8().map((d) => { const t = map[d]; return `<button data-d="${d}" class="${d === x.fecha ? "on" : ""}"><b>${shortDay(d)}</b>${t && !t.cleared ? `<span class="chip" style="background:${shiftColor(t.abrev, typeIndex(t.abrev))}">${esc(t.abrev)}</span>` : ""}${isRest(d) ? '<span class="faint">descanso</span>' : ""}</button>`; }).join("")}</div>
+    <button class="btn ghost" data-close style="width:100%;margin-top:12px">Cancelar</button>`, (m, close) => {
+    m.querySelectorAll("[data-d]").forEach((b) => b.onclick = () => { close(); moveWorkout(x, b.dataset.d, null); });
+  });
+}
+async function saveWeight(kg, btn) {
+  await act(btn, async () => { const it = await enqueue("pesadas", { kg, fecha: nowISO() }, `pesada ${kg} kg`); return () => unqueue("pesadas", it.id); }, `Pesada de ${fmt(kg, 1)} kg guardada. Halo la sube a Garmin.`);
+}
+function openWeight() {
+  sheet(`<h2>Pesarme</h2><div class="faint" style="margin-bottom:12px">Se guarda en Garmin cuando Halo la recoge.</div>
+    <div class="qty"><input type="number" id="wv" step="0.1" inputmode="decimal" placeholder="91,5"><span class="muted">kg</span></div>
+    <div class="row" style="gap:10px;margin-top:16px"><button class="btn ghost" data-close style="flex:1">Cancelar</button><button class="btn green" id="wok" style="flex:2">Guardar</button></div>`, (m, close) => {
+    const v = $("#wv", m); setTimeout(() => v.focus(), 40);
+    const go = () => { const kg = parseFloat((v.value || "").replace(",", ".")); if (!(kg > 30 && kg < 250)) return toast("Escribe tu peso en kg"); close(); saveWeight(kg); };
+    $("#wok", m).onclick = go; v.onkeydown = (e) => { if (e.key === "Enter") go(); };
+  });
+}
+
+// ---------- Vista: Plan de la semana ----------
+function viewPlan() {
+  const days = next8(), items = garminWeek(), map = shiftsMap(), sug = L().plan_semana || [];
+  const editable = canEditGarmin();
+  const live = items.filter((x) => !x.removed && days.slice(0, 7).includes(x.fecha));
+  const runs = live.filter((x) => x.carrera).length, gyms = live.length - runs, rests = days.slice(0, 7).filter(isRest).length;
+  const goal = (n, a, b, label) => `<div class="tile"><div class="label">${label}</div><div class="num" style="color:${n >= a && n <= b ? C.green : C.yellow}">${n}<span class="unit">${a === b ? `/ ${a}` : `/ ${a}–${b}`}</span></div></div>`;
+  const pend = queued("garmin").length + queued("correcciones", (x) => x.tipo === "ajuste" && /^rest\.manual\./.test(x.clave)).length;
+  const wk = (x) => `<div class="wk ${x.carrera ? "run" : "gym"} ${x.pending ? "pend" : ""} ${x.removed ? "gone" : ""}" ${editable && !x.removed ? `draggable="true" data-wk="${esc(x.key)}"` : ""}>
+      <span class="e">${x.carrera ? "🏃" : "🏋️"}</span><div class="grow"><div class="t">${esc(x.nombre)}</div>${x.removed ? '<div class="pending">se quitará</div>' : x.pending ? `<div class="pending">${x.isNew ? "nuevo" : "movido"} · pendiente</div>` : ""}</div>
+      ${x.removed ? `<div class="acts"><button class="ic" data-undo-g="${esc(x.queueId)}" title="Deshacer">↶</button></div>` : editable ? `<div class="acts"><button class="ic" data-move="${esc(x.key)}" title="Mover a otro día">⇄</button><button class="ic" data-del="${esc(x.key)}" title="Quitar">✕</button></div>` : ""}</div>`;
+  const col = (date) => {
+    const list = items.filter((x) => x.fecha === date), t = map[date], rest = isRest(date);
+    const s = sug.find((p) => p.fecha === date && (p.tipo === "run" || p.tipo === "strength"));
+    const restQ = !!queuedSetting("rest.manual." + date);
+    return `<div class="daycol ${rest ? "rest" : ""} ${date === today() ? "today" : ""}" data-drop="${date}">
+      <div class="dh"><div><b>${shortDay(date)}</b>${date !== today() && date !== ymd(addDays(new Date(), 1)) ? "" : ` <span class="faint">${parseYmd(date).getDate()}</span>`}</div>
+        ${t && !t.cleared ? `<span class="chip" title="${esc(t.turno || "")}" style="background:${shiftColor(t.abrev, typeIndex(t.abrev))}">${esc(t.abrev)}</span>` : ""}</div>
+      ${t && t.trabaja && t.inicio ? `<div class="faint">${esc(t.inicio)}–${esc(t.fin)}</div>` : `<div class="faint">${t && !t.cleared ? esc(t.turno || "") : "Libre"}</div>`}
+      <div class="slots">${list.map(wk).join("")}
+        ${!list.some((x) => !x.removed) && rest ? `<div class="restnote">😴 Descanso</div>` : ""}
+        ${!list.some((x) => !x.removed) && !rest && s ? `<button class="ghostwk" data-sug="${date}" data-kind="${s.tipo === "run" ? "run" : "gym"}" data-q="${esc(s.tipo === "run" ? "" : (s.titulo || "").replace(/^Fuerza:\s*/, "").split(" + ")[0])}"><span>💡 ${esc(s.titulo)}</span><small>${esc(s.cuando || "")}</small></button>` : ""}</div>
+      <div class="dfoot">${editable ? `<button class="btn ghost small" data-add="${date}">+ Añadir</button>` : ""}
+        <button class="toggle ${rest ? "on" : ""}" data-rest="${date}" title="Marcar como día de descanso">${rest ? "Descanso ✓" : "Descanso"}${restQ ? " ·" : ""}</button></div></div>`;
+  };
+  return `<div class="grid">
+    ${card("c12", "Próximos 7 días", C.orange, `<div class="row wrap between" style="gap:14px">
+      <div class="tiles" style="flex:1;min-width:280px;grid-template-columns:repeat(3,1fr)">${goal(runs, 3, 3, "Rodajes")}${goal(gyms, 2, 3, "Fuerza")}${goal(rests, 2, 2, "Descansos")}</div>
+      <div class="muted" style="max-width:420px">${editable ? "Mueve un entreno con ⇄ (o arrástralo, en el ordenador), quítalo con ✕ o añade con «+ Añadir». 💡 = lo que te propone Halo según tus turnos." : "Para mover entrenos desde aquí, actualiza Halo a la 2.11 y ábrela una vez. Los descansos ya los puedes marcar."}</div></div>
+      ${pend ? `<div class="pending" style="margin-top:12px">${pend} cambio${pend > 1 ? "s" : ""} pendiente${pend > 1 ? "s" : ""}: Halo los aplica en Garmin al abrirse.</div>` : ""}`)}
+    <div class="c12 board">${days.map(col).join("")}</div>
+  </div>`;
+}
+function afterPlan() {
+  let dragKey = null;
+  document.querySelectorAll("[data-wk]").forEach((el) => {
+    el.addEventListener("dragstart", (e) => { dragKey = el.dataset.wk; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", dragKey); });
+    el.addEventListener("dragend", () => { el.classList.remove("dragging"); document.querySelectorAll(".over").forEach((x) => x.classList.remove("over")); });
+  });
+  document.querySelectorAll("[data-drop]").forEach((el) => {
+    el.addEventListener("dragover", (e) => { if (!dragKey) return; e.preventDefault(); el.classList.add("over"); });
+    el.addEventListener("dragleave", () => el.classList.remove("over"));
+    el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("over"); const x = findWk(dragKey || e.dataTransfer.getData("text/plain")); dragKey = null; if (x) moveWorkout(x, el.dataset.drop, null); });
+  });
+  document.querySelectorAll("[data-move]").forEach((b) => b.onclick = () => { const x = findWk(b.dataset.move); x && openDayPicker(x); });
+  document.querySelectorAll("[data-del]").forEach((b) => b.onclick = () => { const x = findWk(b.dataset.del); x && removeWorkout(x, b); });
+  document.querySelectorAll("[data-undo-g]").forEach((b) => b.onclick = () => act(b, async () => { await unqueue("garmin", b.dataset.undoG); }, "Deshecho"));
+  document.querySelectorAll("[data-add]").forEach((b) => b.onclick = () => openLibrary(b.dataset.add));
+  document.querySelectorAll("[data-sug]").forEach((b) => b.onclick = () => openLibrary(b.dataset.sug, b.dataset.kind, b.dataset.q));
+}
+
+// ---------- Dieta: comidas de hoy (editar y borrar) y despensa ----------
+function mealsToday() {
+  const d = L(), list = (d.comidas_14d || {})[today()];
+  const base = (list || (d.fecha === today() ? ((d.hoy || {}).comida || {}).apuntado_en_halo : []) || []).map((x) => ({ ...x, src: "app" }));
+  const fx = queued("correcciones", (x) => x.tipo === "borrar_comida" || x.tipo === "editar_comida");
+  const out = base.map((x) => {
+    const del = fx.find((f) => f.tipo === "borrar_comida" && f.entrada === x.id), ed = fx.filter((f) => f.tipo === "editar_comida" && f.entrada === x.id).pop();
+    return del ? { ...x, deleted: true, fixId: del.id } : ed ? { ...x, ...Object.fromEntries(["nombre", "kcal", "proteina_g", "hidratos_g", "grasa_g"].filter((k) => ed[k] != null).map((k) => [k, ed[k]])), edited: true, fixId: ed.id } : x;
+  });
+  queued("comidas", (x) => x.fecha && x.fecha.startsWith(today())).forEach((x) => { const t = new Date(x.fecha); out.push({ ...x, hora: `${t.getHours()}:${pad(t.getMinutes())}`, src: "web", queueId: x.id }); });
+  return out.sort((a, b) => (a.hora || "").padStart(5, "0").localeCompare((b.hora || "").padStart(5, "0")));
+}
+function openEditMeal(e) {
+  sheet(`<h2>Editar comida</h2><div class="faint" style="margin-bottom:12px">${e.src === "web" ? "Aún no ha llegado a Halo: se cambia aquí mismo." : "Halo la cambiará en Apple Salud al abrirse."}</div>
+    <div class="stack"><input type="text" id="en" value="${esc(e.nombre)}">
+    <div class="row"><label class="grow"><span class="label">kcal</span><input type="number" id="ek" value="${e.kcal ?? ""}" inputmode="decimal"></label><label class="grow"><span class="label">Proteína g</span><input type="number" id="ep" value="${e.proteina_g ?? ""}" inputmode="decimal"></label></div>
+    <div class="row"><label class="grow"><span class="label">Hidratos g</span><input type="number" id="ec" value="${e.hidratos_g ?? ""}" inputmode="decimal"></label><label class="grow"><span class="label">Grasa g</span><input type="number" id="ef" value="${e.grasa_g ?? ""}" inputmode="decimal"></label></div></div>
+    <div class="row" style="gap:10px;margin-top:16px"><button class="btn ghost" id="edel" style="flex:1;color:${C.red}">Borrar</button><button class="btn ghost" data-close style="flex:1">Cancelar</button><button class="btn green" id="eok" style="flex:2">Guardar</button></div>`, (m, close) => {
+    const num = (id) => { const v = $(id, m).value; return v === "" ? null : parseFloat(v.replace(",", ".")); };
+    $("#eok", m).onclick = () => {
+      const ch = { nombre: $("#en", m).value.trim() || e.nombre, kcal: num("#ek"), proteina_g: num("#ep"), hidratos_g: num("#ec"), grasa_g: num("#ef") };
+      close();
+      if (e.src === "web") return act(null, async () => { await send((o) => { (o.comidas || []).forEach((x) => { if (x.id === e.queueId) Object.assign(x, ch); }); }, "editar comida"); }, "Comida cambiada");
+      act(null, async () => { const it = await fixItem({ tipo: "editar_comida", entrada: e.id, ...ch }, "editar comida"); return () => unqueue("correcciones", it.id); }, "Comida cambiada · Halo la actualiza al abrirse");
+    };
+    $("#edel", m).onclick = () => { close(); deleteMeal(e); };
+  });
+}
+function deleteMeal(e, btn) {
+  if (e.src === "web") return act(btn, async () => { await unqueue("comidas", e.queueId, "borrar comida"); }, "Borrada");
+  act(btn, async () => { const it = await fixItem({ tipo: "borrar_comida", entrada: e.id }, "borrar comida"); return () => unqueue("correcciones", it.id); }, `«${e.nombre}» se borrará al abrir Halo`);
+}
+function pantry() {
+  const p = L().despensa || {}, deltas = {};
+  queued("correcciones", (x) => x.tipo === "despensa").forEach((x) => { const cur = deltas[x.producto] || { d: 0 }; if (x.raciones != null) deltas[x.producto] = { set: x.raciones, d: 0 }; else cur.d += x.cambio || 0, deltas[x.producto] = cur; });
+  queued("comidas", (x) => x.producto && x.raciones).forEach((x) => { const cur = deltas[x.producto] || { d: 0 }; cur.d -= x.raciones; deltas[x.producto] = cur; });
+  const items = (p.productos || []).map((x) => { const dl = deltas[x.id]; const n = dl ? (dl.set ?? x.raciones) + dl.d : x.raciones; return { ...x, raciones: Math.max(0, +n.toFixed(2)), pending: !!dl }; });
+  Object.entries(deltas).forEach(([id, dl]) => { if (dl.set != null && !items.some((x) => x.id === id)) { const c = CAT.find((c) => c.id === id) || {}; items.push({ id, nombre: c.name || id, racion: c.unit, raciones: dl.set + dl.d, pending: true }); } });
+  return { items: items.sort((a, b) => (a.raciones <= 0) - (b.raciones <= 0) || a.nombre.localeCompare(b.nombre)), sinControl: p.sin_control || [] };
+}
+function pantryCard() {
+  const { items, sinControl } = pantry();
+  const add = CAT.filter((c) => sinControl.includes(c.id) || !items.some((x) => x.id === c.id));
+  return card("c6", "Despensa", C.yellow, `${items.length ? `<div class="list">${items.map((x) => { const c = CAT.find((c) => c.id === x.id); return `<div class="item ${x.raciones <= 0 ? "dimmed" : ""}"><span class="icon">${c ? c.emoji : "🥫"}</span><div class="grow"><div class="t">${esc(x.nombre)}</div><div class="faint">${esc(x.racion || "")}${x.pending ? ' · <span class="pending">pendiente</span>' : ""}</div></div>
+      <div class="stepper"><button data-pd="${esc(x.id)}" data-v="-1" title="Quitar una">−</button><b class="num">${fmt(x.raciones, x.raciones % 1 ? 1 : 0)}</b><button data-pd="${esc(x.id)}" data-v="1" title="Añadir una">+</button></div>
+      ${c && x.raciones > 0 ? `<button class="btn ghost small" data-eat="${esc(x.id)}" title="Apuntar que te lo comes">Comer</button>` : ""}</div>`; }).join("")}</div>` : `<div class="empty">La despensa está vacía.</div>`}
+    <div class="row" style="gap:8px;margin-top:12px"><select id="pAdd"><option value="">Añadir a la despensa…</option>${add.map((c) => `<option value="${esc(c.id)}">${c.emoji} ${esc(c.name)}</option>`).join("")}</select><input type="number" id="pN" value="1" min="0" step="0.5" style="width:80px"><button class="btn ghost" id="pAddB">Añadir</button></div>
+    <div class="faint" style="margin-top:8px">Los cambios llegan a Halo al abrirla. Comer algo de aquí también lo descuenta.</div>`);
+}
+function afterPantry() {
+  document.querySelectorAll("[data-pd]").forEach((b) => b.onclick = () => act(b, async () => { const it = await fixItem({ tipo: "despensa", producto: b.dataset.pd, cambio: Number(b.dataset.v) }, "despensa"); return () => unqueue("correcciones", it.id); }, Number(b.dataset.v) > 0 ? "Añadida una ración" : "Quitada una ración"));
+  document.querySelectorAll("[data-eat]").forEach((b) => b.onclick = () => openQty(CAT.find((c) => c.id === b.dataset.eat)));
+  const ab = $("#pAddB");
+  if (ab) ab.onclick = () => { const id = $("#pAdd").value, n = parseFloat($("#pN").value); if (!id || !(n >= 0)) return toast("Elige un producto"); act(ab, async () => { const it = await fixItem({ tipo: "despensa", producto: id, raciones: n }, "despensa"); return () => unqueue("correcciones", it.id); }, "Añadido a la despensa"); };
+}
+
+// ---------- Propuesta de comida (un toque) ----------
+function suggestionCard(cls = "c4") {
+  const s = L().sugerencia_comida;
+  if (!s || L().fecha !== today() || !(s.propuesta || []).length) return "";
+  const items = s.propuesta.map((p) => ({ ...p, cat: CAT.find((c) => c.id === p.id) || CAT.find((c) => c.name === p.producto) }));
+  const tk = items.reduce((a, x) => a + (x.kcal || 0), 0), tp = items.reduce((a, x) => a + (x.proteina_g || 0), 0);
+  return card(cls, `Para la ${s.comida}`, C.green, `<div class="list">${items.map((x) => `<div class="item"><span class="icon">${x.cat ? x.cat.emoji : "🍽️"}</span><div class="grow"><div class="t">${esc(x.producto)}</div><div class="faint">${fmt(x.raciones, x.raciones % 1 ? 1 : 0)} × ${esc(x.cat ? x.cat.unit : "ración")}</div></div><b class="num">${fmt(x.kcal)}</b></div>`).join("")}</div>
+    <div class="row between" style="margin-top:10px"><span class="muted">${fmt(tk)} kcal · ${fmt(tp)} g proteína</span><button class="btn green small" id="sugAll">Apuntar todo</button></div>
+    <div class="faint" style="margin-top:6px">Con lo que tienes en la despensa, para llegar a tu objetivo.</div>`);
+}
+function afterSuggestion() {
+  const b = $("#sugAll"); if (!b) return;
+  b.onclick = () => act(b, async () => {
+    const s = L().sugerencia_comida, when = nowISO();
+    const its = s.propuesta.map((p) => { const c = CAT.find((c) => c.id === p.id) || CAT.find((c) => c.name === p.producto); const r = p.raciones || 1;
+      return stamp({ fecha: when, nombre: r === 1 ? p.producto : `${fmt(r, 1)} × ${p.producto}`, kcal: Math.round(p.kcal), proteina_g: +(p.proteina_g || 0).toFixed(1), hidratos_g: c ? +(c.carbs * r).toFixed(1) : 0, grasa_g: c ? +(c.fat * r).toFixed(1) : 0, ...(c ? { producto: c.id, raciones: r } : {}) }, "c"); });
+    await send((o) => { (o.comidas = o.comidas || []).push(...its); }, `${s.comida}: propuesta`);
+    return () => unqueue("comidas", its.map((x) => x.id));
+  }, "Apuntado todo");
+}
+
+// ---------- Sueño: ¿a qué hora me acuesto? ----------
+function bedtimeCard() {
+  const c = L().cama_esta_noche || {};
+  const wake = (c.despertar || "7:00").split(":").map(Number), wakeMin = wake[0] * 60 + (wake[1] || 0);
+  const rec = (c.acostarse || "23:00").split(":").map(Number), recMin = rec[0] * 60 + (rec[1] || 0);
+  if (S.bed == null) S.bed = recMin;
+  const bed = S.bed, sleepMin = ((wakeMin - bed + 1440) % 1440) - 15, cycles = sleepMin / 90;
+  const col = sleepMin >= 450 ? C.green : sleepMin >= 390 ? C.yellow : C.red;
+  const t = (m) => `${pad(Math.floor(((m % 1440) + 1440) % 1440 / 60))}:${pad(((m % 60) + 60) % 60)}`;
+  return card("c6", "Esta noche", C.purple, `<div class="row wrap between" style="gap:14px"><div><div class="label">Si te acuestas a las</div><div class="num big">${t(bed)}</div></div>
+      <div style="text-align:right"><div class="label">Dormirías unas</div><div class="num mid" style="color:${col}">${hm(sleepMin / 60)}</div><div class="faint">${fmt(cycles, 1)} ciclos · despertador ${t(wakeMin)}</div></div></div>
+    <input type="range" id="bedR" min="${21 * 60}" max="${25 * 60 + 30}" step="15" value="${bed < 12 * 60 ? bed + 1440 : bed}" style="width:100%;margin:16px 0 6px">
+    <div class="row between faint"><span>21:00</span><span style="color:${C.purple}">Halo recomienda ${esc(c.acostarse || "—")}</span><span>01:30</span></div>
+    ${c.motivo ? `<div class="faint" style="margin-top:10px">${esc(c.motivo)}</div>` : ""}`);
+}
+function afterBedtime() {
+  const r = $("#bedR"); if (!r) return;
+  r.oninput = () => { S.bed = Number(r.value) % 1440; const y = window.scrollY; render(); window.scrollTo(0, y); const n = $("#bedR"); n && n.focus(); };
+}
+
+// ---------- Carrera: calculadora de ritmos ----------
+function paceCard() {
+  const p = S.pace || (S.pace = { dist: 10, min: 60 });
+  const pace = p.min * 60 / p.dist;
+  const dists = [["5 km", 5], ["10 km", 10], ["Media", 21.0975], ["Maratón", 42.195]];
+  const t = (s) => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; };
+  return card("c7", "Calculadora de ritmo", C.cyan, `<div class="row wrap" style="gap:10px">
+      <label class="grow"><span class="label">Distancia (km)</span><input type="number" id="pcD" value="${p.dist}" step="0.1" min="0.4"></label>
+      <label class="grow"><span class="label">Tiempo (min)</span><input type="number" id="pcM" value="${p.min}" step="1" min="1"></label>
+      <div><div class="label">Ritmo</div><div class="num mid" style="color:${C.cyan}">${paceStr(pace)}<span class="unit">/km</span></div></div></div>
+    <input type="range" id="pcR" min="240" max="540" step="5" value="${Math.round(pace)}" style="width:100%;margin:14px 0 4px">
+    <div class="row between faint"><span>4:00/km</span><span>arrastra para cambiar el ritmo</span><span>9:00/km</span></div>
+    <div class="tiles" style="margin-top:12px">${dists.map(([l, d]) => tile(l, t(pace * d), "", C.cyan)).join("")}</div>`);
+}
+function afterPace() {
+  const upd = (fn) => { fn(S.pace); const y = window.scrollY; render(); window.scrollTo(0, y); };
+  const d = $("#pcD"), m = $("#pcM"), r = $("#pcR"); if (!d) return;
+  d.onchange = () => upd((p) => { const pace = p.min * 60 / p.dist; p.dist = Math.max(0.4, parseFloat(d.value) || p.dist); p.min = Math.round(pace * p.dist / 60); });
+  m.onchange = () => upd((p) => { p.min = Math.max(1, parseFloat(m.value) || p.min); });
+  r.oninput = () => upd((p) => { p.min = +(Number(r.value) * p.dist / 60).toFixed(1); });
+}
+
+// ---------- Ajustes: objetivos, widget y cola ----------
+const METRICS = { recuperacion: "Recuperación", bodyBattery: "Body Battery", sueno: "Horas de sueño", puntuacionSueno: "Puntuación de sueño", vfc: "VFC", pasos: "Pasos", kcal: "Calorías comidas", kcalRestantes: "Calorías que te quedan", proteina: "Proteína" };
+function goalsCard() {
+  const o = { ...(L().objetivos || {}) }; const q = queued("objetivos").pop(); if (q) Object.assign(o, q);
+  const f = (k, l, step, u) => `<label><span class="label">${l}</span><div class="row" style="gap:6px"><input type="number" data-goal="${k}" value="${o[k] ?? ""}" step="${step}"><span class="faint">${u}</span></div></label>`;
+  return card("c6", "Objetivos", C.green, `<div class="formgrid">${f("peso_kg", "Peso objetivo", 0.5, "kg")}${f("kcal", "Calorías al día", 10, "kcal")}${f("proteina_g", "Proteína", 5, "g")}${f("hidratos_g", "Hidratos", 5, "g")}${f("grasa_g", "Grasa", 5, "g")}${f("sueno_h", "Sueño", 0.25, "h")}</div>
+    <div class="row between" style="margin-top:12px">${q ? '<span class="pending">Pendiente de que abras Halo</span>' : '<span class="faint">Halo y el widget usan estos objetivos.</span>'}<button class="btn green" id="goalSave">Guardar</button></div>`);
+}
+function widgetCard() {
+  const cur = appSetting("widget.prefs") || {}, w = L().widget || {};
+  const pr = cur.principal || w.principal || "recuperacion", datos = cur.datos || w.datos || [], plan = cur.mostrarPlan ?? w.mostrar_plan ?? true;
+  S.wdg = S.wdg || { principal: pr, datos: [...datos], mostrarPlan: plan };
+  const s = S.wdg;
+  return card("c6", "Widget", C.cyan, `<label class="label">Dato principal (el círculo)</label><select id="wgP" style="margin:4px 0 12px">${Object.entries(METRICS).map(([k, l]) => `<option value="${k}" ${k === s.principal ? "selected" : ""}>${l}</option>`).join("")}</select>
+    <div class="label">Datos al lado (hasta 4, en este orden)</div><div class="chips" style="margin:6px 0 12px">${Object.entries(METRICS).map(([k, l]) => { const i = s.datos.indexOf(k); return `<button data-wd="${k}" class="${i >= 0 ? "on" : ""}">${i >= 0 ? `<b>${i + 1}</b>` : ""}${l}</button>`; }).join("")}</div>
+    <label class="row" style="gap:8px"><input type="checkbox" id="wgPlan" ${s.mostrarPlan ? "checked" : ""}> <span>Enseñar el entreno de hoy</span></label>
+    <div class="row between" style="margin-top:12px">${queuedSetting("widget.prefs") ? '<span class="pending">Pendiente de que abras Halo</span>' : '<span class="faint">El widget se actualiza tras abrir Halo.</span>'}<button class="btn" id="wgSave">Guardar</button></div>`);
+}
+function queueCard() {
+  const rows = Object.entries(QUEUE_KEYS).flatMap(([k, l]) => queued(k).map((x) => ({ k, l, x })));
+  const meals = Object.values(L().comidas_14d || {}).flat(), meal = (id) => (meals.find((m) => m.id === id) || {}).nombre || "comida";
+  const dd = (d) => d ? shortDay(d).toLowerCase() : "";
+  const prod = (id) => (CAT.find((c) => c.id === id) || {}).name || id;
+  const desc = ({ k, x }) => {
+    if (k === "comidas") return `${x.nombre} · ${fmt(x.kcal)} kcal`;
+    if (k === "pesadas") return `Pesada de ${fmt(x.kg, 1)} kg`;
+    if (k === "pesos_gym") return `${x.ejercicio}: ${fmt(x.kg, 1)} kg`;
+    if (k === "turnos") return `${dd(x.fecha)}: ${x.turno || "sin turno"}`;
+    if (k === "objetivos") return "Nuevos objetivos";
+    if (k === "habitos") return `Hábito: ${x.habito}`;
+    if (k === "garmin") return x.accion === "programar" ? `Añadir ${cleanName(x.nombre || "entreno")} el ${dd(x.fecha)}` : x.accion === "quitar" ? `Quitar ${x.nombre || "entreno"}${x.desde ? " del " + dd(x.desde) : ""}` : `Mover ${x.nombre || "entreno"} al ${dd(x.fecha)}`;
+    if (x.tipo === "borrar_comida") return `Borrar «${meal(x.entrada)}»`;
+    if (x.tipo === "editar_comida") return `Cambiar «${meal(x.entrada)}»${x.kcal != null ? ` → ${fmt(x.kcal)} kcal` : ""}`;
+    if (x.tipo === "despensa") return `Despensa: ${prod(x.producto)} ${x.raciones != null ? "= " + fmt(x.raciones, 1) : (x.cambio > 0 ? "+" : "") + fmt(x.cambio, 1)}`;
+    if (x.tipo === "ajuste") { const c = x.clave || "";
+      if (c.startsWith("rest.manual.")) return `${cap(dd(c.slice(12)))}: ${x.valor ? "descanso" : "día de entreno"}`;
+      if (c.startsWith("habits.")) return `Hábitos del ${dd(c.slice(7))}`;
+      if (c === "widget.prefs") return "Ajustes del widget";
+      return `Ajuste ${c}`; }
+    return x.tipo || "";
+  };
+  return card("c12", "Pendiente de llegar a Halo", C.yellow, rows.length ? `<div class="list">${rows.map((r) => `<div class="item"><span class="pill">${esc(r.l)}</span><div class="grow t">${esc(desc(r))}</div><span class="faint">${r.x.creado ? new Date(r.x.creado).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</span><button class="btn ghost small" data-cancel="${esc(r.k)}|${esc(r.x.id)}">Cancelar</button></div>`).join("")}</div>` : `<div class="empty">Nada pendiente: Halo ya tiene todo lo que has hecho aquí.</div>`);
+}
+function afterSettingsCards() {
+  const gs = $("#goalSave");
+  if (gs) gs.onclick = () => { const o = {}; document.querySelectorAll("[data-goal]").forEach((i) => { const v = parseFloat(i.value.replace(",", ".")); if (v > 0) o[i.dataset.goal] = v; });
+    act(gs, async () => { const it = await enqueue("objetivos", o, "objetivos"); return () => unqueue("objetivos", it.id); }, "Objetivos guardados"); };
+  const wp = $("#wgP"); if (wp) wp.onchange = () => { S.wdg.principal = wp.value; };
+  document.querySelectorAll("[data-wd]").forEach((b) => b.onclick = () => { const d = S.wdg.datos, k = b.dataset.wd, i = d.indexOf(k); if (i >= 0) d.splice(i, 1); else if (d.length < 4) d.push(k); else return toast("Como mucho 4"); const y = window.scrollY; render(); window.scrollTo(0, y); });
+  const wpl = $("#wgPlan"); if (wpl) wpl.onchange = () => { S.wdg.mostrarPlan = wpl.checked; };
+  const ws = $("#wgSave"); if (ws) ws.onclick = () => act(ws, () => setSetting("widget.prefs", { ...S.wdg }, "widget"), "Widget guardado");
+  document.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => { const [k, id] = b.dataset.cancel.split("|"); act(b, async () => { await unqueue(k, id, "cancelar"); }, "Cancelado"); });
+}
 
 // ---------- Vistas ----------
 function viewHoy() {
@@ -221,14 +642,21 @@ function viewHoy() {
   const map = shiftsMap(), t0 = map[today()], t1 = map[ymd(addDays(new Date(), 1))];
   const rc = readinessColor(h.recuperacion);
   const sem = d.semana || {}, forma = d.forma || {};
-  const habitsDone = new Set([...(h.habitos_marcados || []), ...webPending("habitos", (x) => x.fecha === today()).map((x) => x.habito)]);
-  const wd = new Date().getDay();
-  const habits = [["creatina", "Creatina con el café", "☕️"], ...(wd === 3 ? [["pesada", "Pesada en ayunas", "⚖️"]] : []), ["magnesio", "Magnesio (2 cápsulas)", "💊"], ["dormir", "En la cama a su hora", "🛏️"]];
+  const habits = habitList(), restToday = isRest(today());
+  const gw = garminWeek();
   const shiftLine = (t, label) => t && !t.cleared ? `<div class="row"><span class="chip" style="background:${shiftColor(t.abrev, typeIndex(t.abrev))}">${esc(t.abrev)}</span><div><div class="label">${label}</div><b>${t.trabaja ? esc(`${t.inicio || ""}–${t.fin || ""}`) : esc(t.turno)}</b>${t.pending || t.editing ? ' <span class="pending">· pendiente</span>' : ""}</div></div>` : `<div class="row"><span class="chip" style="background:#3a4560;color:#fff">–</span><div><div class="label">${label}</div><b class="muted">Sin turno</b></div></div>`;
-  const plan = (arr) => (arr || []).length ? arr.map((p) => `<div class="row"><span class="icon">${/fuerza|pecho|espalda|pierna|hombro|b[ií]ceps|tr[ií]ceps/i.test(p) ? "🏋️" : "🏃"}</span><b>${esc(cleanName(p))}</b></div>`).join("") : `<div class="muted">${[0, 3].includes(new Date().getDay()) ? "Descanso" : "Nada programado en Garmin"}</div>`;
+  const plan = (date) => { const l = gw.filter((x) => x.fecha === date && !x.removed);
+    return l.length ? l.map((x) => `<div class="row"><span class="icon">${x.carrera ? "🏃" : "🏋️"}</span><div><b>${esc(x.nombre)}</b>${x.pending ? ' <span class="pending">· pendiente</span>' : ""}</div></div>`).join("")
+      : `<div class="row"><span class="icon">${isRest(date) ? "😴" : "·"}</span><span class="muted">${isRest(date) ? "Descanso" : "Nada programado en Garmin"}</span></div>`; };
   const tray = d.trayecto && d.trayecto.minutos ? `<div class="row"><span class="icon">${d.trayecto.modo === "andando" ? "🚶" : "🚗"}</span><div><div class="label">Trayecto al trabajo</div><b>${fmt(d.trayecto.minutos)} min ${d.trayecto.modo === "andando" ? "andando" : "en coche"}</b></div></div>` : "";
 
   return `<div class="grid">
+    <div class="c12 quick">
+      <button class="qa" data-go="dieta"><span class="e">🍽️</span><span>Apuntar comida</span></button>
+      <button class="qa" id="qaWeight"><span class="e">⚖️</span><span>Pesarme</span></button>
+      <button class="qa ${restToday ? "on" : ""}" data-rest="${today()}"><span class="e">😴</span><span>${restToday ? "Hoy descanso ✓" : "Hoy descanso"}</span></button>
+      <button class="qa" data-go="plan"><span class="e">📅</span><span>Planificar semana</span></button>
+    </div>
     <section class="card hero c8" style="--accent:${rc};--glow:${rc}22"><h3>Recuperación${!isToday ? `<span class="right pending">datos del ${esc(d.fecha)}</span>` : ""}</h3>
       <div class="row wrap" style="gap:22px;align-items:center">
         ${gauge(h.recuperacion, 100, rc, "r", ES.level[h.recuperacion_nivel] || "")}
@@ -246,20 +674,19 @@ function viewHoy() {
       <div><div class="num big">${fmt(h.pasos)}</div><div class="label">de ${fmt(h.objetivo_pasos || GOALS.steps)} · ${fmt(h.kcal_activas)} kcal activas</div></div></div>
       <div class="chart short" style="margin-top:12px"><canvas id="chSteps"></canvas></div>`)}
 
-    ${card("c4", "Hoy", C.orange, `<div class="stack">${shiftLine(t0, "Turno")}${plan(h.plan_hoy)}</div>`)}
-    ${card("c4", "Mañana · " + dayName(addDays(new Date(), 1), { weekday: "long", day: "numeric" }), C.yellow, `<div class="stack">${shiftLine(t1, "Turno")}${plan(h.plan_manana)}${tray}</div>`)}
+    ${card("c4", "Hoy", C.orange, `<div class="stack">${shiftLine(t0, "Turno")}${plan(today())}</div>`, `<button class="linkbtn" data-go="plan">Cambiar ›</button>`)}
+    ${card("c4", "Mañana · " + dayName(addDays(new Date(), 1), { weekday: "long", day: "numeric" }), C.yellow, `<div class="stack">${shiftLine(t1, "Turno")}${plan(ymd(addDays(new Date(), 1)))}${tray}</div>`)}
     ${card("c4", "Comida de hoy", C.green, `<div class="row" style="gap:16px">${ring(f.kcal / g.kcal, C.green, 96, 11, `<span class="num" style="font-size:15px">${fmt(Math.max(0, g.kcal - f.kcal))}</span>`)}
       <div style="flex:1"><div class="num mid">${fmt(f.kcal)}<span class="unit">/ ${fmt(g.kcal)} kcal</span></div><div class="label">${fmt(Math.max(0, g.kcal - f.kcal))} kcal te quedan</div>
       <div style="margin-top:10px" class="label">Proteína ${fmt(f.protein)} / ${fmt(g.protein)} g</div>${bar(f.protein / g.protein, C.cyan)}</div></div>
       ${f.pend.length ? `<div class="pending" style="margin-top:10px">${f.pend.length} apuntado${f.pend.length > 1 ? "s" : ""} en la web, pendiente de que abras Halo</div>` : ""}
       <button class="btn green small" style="margin-top:12px" data-go="dieta">Apuntar comida</button>`)}
 
-    ${card("c4", "Hábitos de hoy", C.green, `<div class="list">${[
-      ...habits.map(([id, title, e]) => [id, title, e, habitsDone.has(id), false]),
-      ["proteina", `Proteína ≥ ${g.protein} g`, "🍗", f.protein >= g.protein, true],
-      ["pasos", `${fmt(h.objetivo_pasos || GOALS.steps)} pasos`, "🚶", (h.pasos || 0) >= (h.objetivo_pasos || GOALS.steps), true],
-    ].map(([id, title, e, on, auto]) => `<div class="item"><span class="icon">${e}</span><div class="grow t">${esc(title)}</div>
-      ${on ? `<span class="pill" style="color:${C.green}">✓ Hecho</span>` : auto ? `<span class="faint">automático</span>` : `<button class="btn ghost small" data-habit="${id}">Marcar</button>`}</div>`).join("")}</div>`)}
+    ${card("c4", "Hábitos de hoy", C.green, `<div class="list">${habits.map((x) => `<button class="item check ${x.on ? "on" : ""}" ${x.auto ? "disabled" : `data-htog="${esc(x.id)}"`}>
+      <span class="box">${x.on ? "✓" : ""}</span><span class="icon">${x.emoji}</span><div class="grow t" style="text-align:left">${esc(x.titulo)}</div>${x.auto ? '<span class="faint">automático</span>' : ""}</button>`).join("")}</div>
+      <div class="faint" style="margin-top:8px">${habits.filter((x) => x.on).length} de ${habits.length} · toca para marcar o desmarcar${habits.some((x) => x.pending) ? ' · <span class="pending">pendiente de Halo</span>' : ""}</div>`, `<span class="pill" style="color:${C.green}">${Math.round(100 * habits.filter((x) => x.on).length / Math.max(1, habits.length))}%</span>`)}
+
+    ${suggestionCard()}
 
     ${card("c4", "Tu semana", C.orange, `<div class="stack">
       ${(sem.lo_mejor || []).map((x) => `<div class="row"><span style="color:${C.green}">●</span>${esc(cap(x))}</div>`).join("")}
@@ -276,6 +703,7 @@ function viewHoy() {
 }
 
 function afterHoy() {
+  afterSuggestion();
   const d = L(), steps = d.pasos_7d || [];
   chart("chSteps", { type: "bar", data: { labels: steps.map((x) => parseYmd(x.fecha).toLocaleDateString("es-ES", { weekday: "narrow" })), datasets: [{ data: steps.map((x) => x.pasos), backgroundColor: steps.map((x) => x.fecha === today() ? C.orange : "rgba(255,106,43,.35)"), borderRadius: 6 }] },
     options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { display: false } } } });
@@ -300,10 +728,12 @@ function viewSueno() {
       <div style="position:relative;height:14px;margin-top:8px;border-radius:99px;background:linear-gradient(90deg,${C.red}55,${C.green}55 30%,${C.green}55 70%,${C.yellow}55)">
       ${v.anoche_ms && v.rango_bajo ? `<div style="position:absolute;top:-3px;width:4px;height:20px;border-radius:3px;background:#fff;left:${Math.max(0, Math.min(100, ((v.anoche_ms - (v.rango_bajo - 25)) / ((v.rango_alto + 15) - (v.rango_bajo - 25))) * 100))}%"></div>` : ""}</div>
       <div class="faint" style="margin-top:8px">${esc(ES.hrv[v.estado] || "")}: ${v.estado === "BALANCED" ? "tu sistema nervioso está recuperado." : "prioriza dormir bien y entrenos suaves hasta que vuelva a tu rango."}</div></div></div>`)}
+    ${bedtimeCard()}
     ${card("c6", "Horarios", C.blue, `<div class="list">${nights.slice().reverse().map((x) => `<div class="item"><div class="grow"><div class="t">${dayName(parseYmd(x.noche), { weekday: "short", day: "numeric" })}</div><div class="faint">${esc(x.inicio)} → ${esc(x.fin)}${x.siesta_min ? ` · siesta ${x.siesta_min}′` : ""}</div></div><b>${hm(x.horas)}</b><span class="pill" style="color:${x.puntuacion >= 80 ? C.green : x.puntuacion >= 60 ? C.yellow : C.red}">${fmt(x.puntuacion)}</span></div>`).join("")}</div>`)}
   </div>`;
 }
 function afterSueno() {
+  afterBedtime();
   const nights = L().sueno_7_noches || [];
   const ds = (k, label, color) => ({ label, data: nights.map((x) => (x[k] || 0) / 60), backgroundColor: color, borderRadius: 4, stack: "s" });
   chart("chSleep", { type: "bar", data: { labels: nights.map((x) => parseYmd(x.noche).toLocaleDateString("es-ES", { weekday: "short", day: "numeric" })),
@@ -321,6 +751,11 @@ function viewCarrera() {
     ${card("c4 hero", "Últimas 4 semanas", C.cyan, `<div class="num big">${fmt(km, 1)}<span class="unit">km</span></div><div class="label">${runs.length} carreras · ${z2} en zona 2</div>
       <div class="tiles" style="margin-top:14px">${tile("VO2 máx", fmt(L().vo2max, 1), "", C.purple)}${tile("Ritmo medio", paceStr(runs.length ? runs.reduce((a, r) => a + (paceSec(r.ritmo_min_km) || 0), 0) / runs.length : null), "/km", C.cyan)}</div>`)}
     ${card("c8", "Km por semana", C.cyan, `<div class="chart"><canvas id="chKm"></canvas></div>`)}
+    ${paceCard()}
+    ${card("c5", "Próximos rodajes", C.orange, (() => { const up = garminWeek().filter((x) => x.carrera && !x.removed && x.fecha >= today()).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 4);
+      return `${up.length ? `<div class="list">${up.map((x) => `<div class="item"><span class="icon">🏃</span><div class="grow"><div class="t">${esc(x.nombre)}</div><div class="faint">${shortDay(x.fecha)}${x.pending ? ' · <span class="pending">pendiente</span>' : ""}</div></div></div>`).join("")}</div>` : `<div class="muted">No tienes rodajes programados esta semana.</div>`}
+      <button class="btn" style="margin-top:12px;width:100%" data-go="plan">Cambiar en el plan de la semana</button>
+      <div class="faint" style="margin-top:10px">Para rutas desde casa, usa Halo en el iPhone (Carrera → Rutas).</div>`; })())}
     ${card("c7", "Carreras", C.cyan, runs.length ? `<div class="list">${runs.map((r) => {
       const d = new Date(r.inicio), inZ2 = r.fc_media >= 138 && r.fc_media <= 158;
       return `<div class="item"><span class="icon">🏃</span><div class="grow"><div class="t">${esc(cleanName(r.nombre))}</div><div class="faint">${dayName(d, { weekday: "short", day: "numeric", month: "short" })} · ${fmt(r.duracion_min)}′ · TE ${fmt(r.efecto_aerobico, 1)}</div></div>
@@ -334,6 +769,7 @@ function viewCarrera() {
   </div>`;
 }
 function afterCarrera() {
+  afterPace();
   const runs = runsList().slice().reverse();
   const weeks = {};
   runs.forEach((r) => { const d = new Date(r.inicio), m = addDays(d, -((d.getDay() + 6) % 7)); const k = ymd(m); weeks[k] = (weeks[k] || 0) + r.km; });
@@ -355,8 +791,8 @@ function viewFuerza() {
     ${card("c12", "Recuperación muscular", C.orange, `<div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr))">${groups.map((g) => {
       const last = muscles[g], days = last ? Math.floor((new Date() - new Date(last)) / 864e5) : null;
       const color = days == null ? C.dim : days < 2 ? C.yellow : C.green;
-      return tile(g, days == null ? "—" : days === 0 ? "Hoy" : days === 1 ? "Ayer" : `Hace ${days} d`, "", color);
-    }).join("")}</div><div class="faint" style="margin-top:10px">Verde = listo (48 h o más). Amarillo = entrenado hace menos de 2 días.</div>`)}
+      return `<button class="tilebtn" data-muscle="${esc(g)}">${tile(g, days == null ? "—" : days === 0 ? "Hoy" : days === 1 ? "Ayer" : `Hace ${days} d`, "", color, "programar ›")}</button>`;
+    }).join("")}</div><div class="faint" style="margin-top:10px">Verde = listo (48 h o más). Amarillo = entrenado hace menos de 2 días. Toca un grupo para programar una sesión.</div>`)}
     ${card("c7", "Sesiones (4 semanas)", C.orange, acts.length ? `<div class="list">${acts.map((a) => `<div class="item"><span class="icon">🏋️</span><div class="grow"><div class="t">${esc(cleanName(a.nombre))}</div><div class="faint">${dayName(new Date(a.inicio), { weekday: "short", day: "numeric", month: "short" })} · ${fmt(a.duracion_min)}′ · FC ${fmt(a.fc_media)}</div></div><span class="pill">carga ${fmt(a.carga_ajustada)}</span></div>`).join("")}</div>` : `<div class="empty">Sin sesiones de fuerza recientes.</div>`)}
     ${card("c5", "Apuntar peso del gimnasio", C.green, acts.length ? `<div class="stack">
       <label class="label">Sesión</label><select id="gymAct">${acts.map((a) => `<option value="${a.id}">${esc(cleanName(a.nombre))} · ${new Date(a.inicio).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</option>`).join("")}</select>
@@ -367,6 +803,7 @@ function viewFuerza() {
   </div>`;
 }
 function afterFuerza() {
+  document.querySelectorAll("[data-muscle]").forEach((b) => b.onclick = () => { const m = b.dataset.muscle; openLibrary(ymd(addDays(new Date(), 1)), "gym", m === "Hombro" ? "Hombro" : m); });
   const prog = L().progresion_pesos || [];
   if (prog.length) {
     const byEx = {}; prog.forEach((p) => { (byEx[p.ejercicio] = byEx[p.ejercicio] || []).push(p); });
@@ -394,41 +831,53 @@ function viewDieta() {
   const cat = CAT.filter((c) => !q || c.name.toLowerCase().includes(q));
   const left = g.kcal - f.kcal;
   const tr = trend(d.peso || []);
-  const burn = (d.hoy || {}).kcal_gastadas;
+  // Gasto del día completo: lo de hoy hasta ahora o tu media de la última semana, lo que sea mayor.
+  const past = (d.gasto_7d || []).filter((x) => x.fecha !== today() && x.kcal > 0);
+  const burn = Math.max((d.hoy || {}).kcal_gastadas || 0, past.length ? Math.round(past.reduce((a, x) => a + x.kcal, 0) / past.length) : 0) || null;
   const macro = (label, v, goal, color) => `<div><div class="row between"><span class="label">${label}</span><span><b>${fmt(v)}</b><span class="faint"> / ${fmt(goal)} g</span></span></div>${bar(v / goal, color)}</div>`;
-  const entries = [...f.logged.map((x) => ({ ...x, pend: false })), ...f.pend.map((x) => { const t = new Date(x.fecha); return { nombre: x.nombre, kcal: x.kcal, proteina_g: x.proteina_g, hora: `${t.getHours()}:${pad(t.getMinutes())}`, pend: true }; })]
-    .sort((a, b) => (a.hora || "").padStart(5, "0").localeCompare((b.hora || "").padStart(5, "0")));
+  const entries = mealsToday();
+  S._meals = entries;
   return `<div class="grid">
     ${card("c4 hero", "Hoy", C.green, `<div class="row" style="gap:18px">${ring(f.kcal / g.kcal, C.green, 116, 13, `<div style="text-align:center"><div class="num" style="font-size:22px">${fmt(f.kcal)}</div><div class="faint">/ ${fmt(g.kcal)}</div></div>`)}
       <div><div class="label">Te quedan</div><div class="num big" style="color:${left >= 0 ? C.green : C.red}">${fmt(Math.abs(left))}<span class="unit">kcal${left < 0 ? " de más" : ""}</span></div>
-      ${burn ? `<div class="label" style="margin-top:6px">Balance con Garmin: <b style="color:${f.kcal - burn < 0 ? C.green : C.yellow}">${f.kcal - burn > 0 ? "+" : ""}${fmt(f.kcal - burn)} kcal</b></div>` : ""}</div></div>
+      ${burn ? `<div class="label" style="margin-top:6px">Balance estimado del día: <b style="color:${f.kcal - burn < 0 ? C.green : C.yellow}">${f.kcal - burn > 0 ? "+" : ""}${fmt(f.kcal - burn)} kcal</b></div>` : ""}</div></div>
       <div class="stack" style="margin-top:16px">${macro("Proteína", f.protein, g.protein, C.cyan)}${macro("Hidratos", f.carbs, g.carbs, C.orange)}${macro("Grasa", f.fat, g.fat, C.yellow)}</div>
       <button class="btn ghost" style="width:100%;margin-top:14px" id="closeDay">Cerrar el día y ver previsión</button>`)}
 
     ${card("c8", "Apuntar comida", C.orange, `<div class="row" style="gap:10px;margin-bottom:12px"><input type="search" id="foodQ" placeholder="Buscar en tu despensa…" value="${esc(S.foodQuery)}"><button class="btn ghost" id="customFood" style="white-space:nowrap">+ Otra cosa</button></div>
       <div class="foodgrid">${cat.map((c) => `<button class="food" data-food="${esc(c.id)}"><div class="e">${c.emoji}</div><div class="n">${esc(c.name)}</div><div class="m">${esc(c.unit)} · ${fmt(c.kcal)} kcal · ${fmt(c.protein, 1)} g</div></button>`).join("") || `<div class="empty">Nada con «${esc(S.foodQuery)}». Usa «+ Otra cosa».</div>`}</div>`)}
 
-    ${card("c6", "Apuntado hoy", C.green, entries.length ? `<div class="list">${entries.map((e) => `<div class="item"><span class="faint" style="width:42px">${esc(e.hora || "")}</span><div class="grow t">${esc(e.nombre)}</div>${e.pend ? '<span class="pending">pendiente</span>' : ""}<b class="num">${fmt(e.kcal)}</b><span class="faint" style="width:40px;text-align:right">${fmt(e.proteina_g)} g</span></div>`).join("")}</div>
-      ${f.pend.length ? `<div class="faint" style="margin-top:10px">«Pendiente» = guardado; aparecerá en Halo (y en Apple Salud) la próxima vez que abras la app.</div>` : ""}` : `<div class="empty">Aún no hay nada apuntado hoy.</div>`)}
+    ${card("c6", "Apuntado hoy", C.green, entries.length ? `<div class="list">${entries.map((e, i) => `<div class="item meal ${e.deleted ? "gone" : ""}"><span class="faint" style="width:42px">${esc(e.hora || "")}</span>
+        <button class="grow t linkish" ${e.deleted || (!e.id && e.src === "app") ? "disabled" : `data-meal="${i}"`} title="Editar">${esc(e.nombre)}</button>
+        ${e.deleted ? `<span class="pending">se borrará</span><button class="ic" data-undofix="${esc(e.fixId)}" title="Deshacer">↶</button>` : `${e.src === "web" || e.edited ? `<span class="pending">${e.edited ? "cambiada" : "pendiente"}</span>` : ""}<b class="num">${fmt(e.kcal)}</b><span class="faint" style="width:40px;text-align:right">${fmt(e.proteina_g)} g</span>
+        ${e.id || e.src === "web" ? `<button class="ic" data-mdel="${i}" title="Borrar">✕</button>` : ""}`}</div>`).join("")}</div>
+      <div class="faint" style="margin-top:10px">Toca una comida para cambiarla. «Pendiente» = guardado aquí; llega a Halo y a Apple Salud al abrir la app.</div>` : `<div class="empty">Aún no hay nada apuntado hoy.</div>`)}
+    ${pantryCard()}
+    ${card("c6", "Cierra el día", C.cyan, projection(f, burn, tr, g))}
     ${card("c6", "Comido vs gastado (7 días)", C.orange, `<div class="chart"><canvas id="chFood"></canvas></div>`)}
-    ${card("c8", "Peso", C.cyan, `<div class="row wrap between" style="margin-bottom:8px"><div class="row" style="gap:22px">
+    ${card("c12", "Peso", C.cyan, `<div class="row wrap between" style="margin-bottom:8px"><div class="row" style="gap:22px">
         <div><div class="label">Última pesada</div><div class="num mid">${fmt((d.peso || []).slice(-1)[0]?.kg, 1)}<span class="unit">kg</span></div></div>
         <div><div class="label">Tendencia</div><div class="num mid" style="color:${C.cyan}">${tr ? fmt(tr.current, 1) : "—"}<span class="unit">kg</span></div></div>
         <div><div class="label">Objetivo</div><div class="num mid" style="color:${C.green}">${fmt(d.objetivo_peso_kg || GOALS.weight)}<span class="unit">kg</span></div></div></div>
-        <div class="row" style="gap:8px"><input type="number" id="wKg" step="0.1" placeholder="kg" style="width:110px"><button class="btn" id="wSave">Pesarme</button></div></div>
+        <button class="btn" id="wSave">Pesarme</button></div>
       <div class="chart"><canvas id="chWeight"></canvas></div><div class="faint">La pesada se guarda en Garmin cuando Halo la recoge (versión 2.4 o posterior).</div>`)}
-    ${card("c4", "Si todos los días fueran como hoy", C.cyan, projection(f, burn, tr))}
+
   </div>`;
 }
-function projection(f, burn, tr) {
+function projection(f, burn, tr, g) {
   if (!burn || !tr) return `<div class="muted">Faltan datos de gasto o de peso.</div>`;
-  const bal = f.kcal - burn, w = S.weeks;
-  const a = tr.current + bal * w * 7 / 7700, b = tr.current + (f.kcal - burn * 0.85) * w * 7 / 7700;
-  return `<div class="seg" style="margin-bottom:12px">${[2, 4, 8, 12].map((x) => `<button data-weeks="${x}" class="${x === w ? "on" : ""}">${x} sem</button>`).join("")}</div>
-    <div class="num big" style="color:${C.cyan}">${fmt(Math.min(a, b), 1)}–${fmt(Math.max(a, b), 1)}<span class="unit">kg</span></div>
-    <div class="label" style="margin-top:6px">Balance de hoy: <b>${bal > 0 ? "+" : ""}${fmt(bal)} kcal</b> (comido ${fmt(f.kcal)} · gastado ${fmt(burn)})</div>
-    <div style="margin-top:10px;color:${bal < -1000 ? C.yellow : bal < -250 ? C.green : C.dim}">${bal < -1000 ? "Déficit muy grande: cuesta mantenerlo y puede comerte músculo. Lo ideal, 300–600 kcal." : bal < -250 ? "Buen ritmo y sostenible. Mantén la proteína alta." : bal < 0 ? "Déficit pequeño: bajarás despacio." : "Hoy estás por encima del gasto."}</div>
-    <div class="faint" style="margin-top:8px">7.700 kcal ≈ 1 kg. Horquilla por si Garmin cuenta de más el gasto.</div>`;
+  const left = Math.max(0, Math.round((g.kcal - f.kcal) / 50) * 50);
+  const extra = S.extra ?? left, total = f.kcal + extra, bal = total - burn, w = S.weeks;
+  const a = tr.current + bal * w * 7 / 7700, b = tr.current + (total - burn * 0.85) * w * 7 / 7700;
+  return `<div class="label">Lo que te queda por comer hoy</div>
+    <div class="row between"><div class="num big">${fmt(extra)}<span class="unit">kcal</span></div><div style="text-align:right"><div class="label">Total del día</div><div class="num mid">${fmt(total)}<span class="unit">/ ${fmt(g.kcal)}</span></div></div></div>
+    <input type="range" id="projR" min="0" max="2000" step="50" value="${extra}" style="width:100%;margin:12px 0 4px">
+    <div class="row between faint"><span>nada más</span><button class="linkbtn" id="projReset">lo justo para tu objetivo (${fmt(left)})</button><span>2.000</span></div>
+    <div class="row wrap between" style="margin-top:14px;gap:12px"><div><div class="label">Balance (gasto estimado ${fmt(burn)})</div><div class="num mid" style="color:${bal < -1000 ? C.yellow : bal < 0 ? C.green : C.red}">${bal > 0 ? "+" : ""}${fmt(bal)}<span class="unit">kcal</span></div></div>
+      <div><div class="seg">${[2, 4, 8, 12].map((x) => `<button data-weeks="${x}" class="${x === w ? "on" : ""}">${x} sem</button>`).join("")}</div>
+      <div class="num mid" style="color:${C.cyan};margin-top:6px;text-align:right">${fmt(Math.min(a, b), 1)}–${fmt(Math.max(a, b), 1)}<span class="unit">kg</span></div></div></div>
+    <div style="margin-top:10px;color:${bal < -1000 ? C.yellow : bal < -250 ? C.green : C.dim}">${bal < -1000 ? "Déficit muy grande: cuesta mantenerlo y puede comerte músculo. Lo ideal, 300–600 kcal." : bal < -250 ? "Buen ritmo y sostenible. Mantén la proteína alta." : bal < 0 ? "Déficit pequeño: bajarás despacio." : "Así estarías por encima de lo que gastas."}</div>
+    <div class="faint" style="margin-top:8px">Si todos los días fueran así. 7.700 kcal ≈ 1 kg; horquilla por si Garmin cuenta de más el gasto.</div>`;
 }
 function afterDieta() {
   const d = L(), food = d.comida_7d || [], burn = d.gasto_7d || [];
@@ -448,17 +897,16 @@ function afterDieta() {
   if (q) q.oninput = (e) => { S.foodQuery = e.target.value; const pos = e.target.selectionStart; render(); const n = $("#foodQ"); n.focus(); n.setSelectionRange(pos, pos); };
   document.querySelectorAll("[data-food]").forEach((b) => b.onclick = () => openQty(CAT.find((c) => c.id === b.dataset.food)));
   const cf = $("#customFood"); if (cf) cf.onclick = openCustom;
-  const cd = $("#closeDay"); if (cd) cd.onclick = () => { const el = document.querySelector("[data-weeks]"); el && el.scrollIntoView({ behavior: "smooth", block: "center" }); };
-  document.querySelectorAll("[data-weeks]").forEach((b) => b.onclick = () => { S.weeks = Number(b.dataset.weeks); render(); });
-  const ws = $("#wSave");
-  if (ws) ws.onclick = async () => {
-    const kg = parseFloat(($("#wKg").value || "").replace(",", "."));
-    if (!(kg > 30 && kg < 250)) return toast("Escribe tu peso en kg");
-    ws.disabled = true;
-    try { await send((o) => { (o.pesadas = o.pesadas || []).push({ id: uid("peso"), kg, fecha: nowISO(), origen: "web", creado: new Date().toISOString() }); }, `pesada ${kg} kg`); toast(`Pesada de ${fmt(kg, 1)} kg guardada. Halo la sube a Garmin.`); $("#wKg").value = ""; }
-    catch { toast("No se pudo guardar."); }
-    ws.disabled = false;
-  };
+  const cd = $("#closeDay"); if (cd) cd.onclick = () => { const el = $("#projR"); el && el.scrollIntoView({ behavior: "smooth", block: "center" }); };
+  const keep = () => { const y = window.scrollY; render(); window.scrollTo(0, y); };
+  document.querySelectorAll("[data-weeks]").forEach((b) => b.onclick = () => { S.weeks = Number(b.dataset.weeks); keep(); });
+  const pr = $("#projR"); if (pr) pr.oninput = () => { S.extra = Number(pr.value); keep(); const n = $("#projR"); n && n.focus(); };
+  const rs = $("#projReset"); if (rs) rs.onclick = () => { S.extra = null; keep(); };
+  const ws = $("#wSave"); if (ws) ws.onclick = openWeight;
+  document.querySelectorAll("[data-meal]").forEach((b) => b.onclick = () => openEditMeal(S._meals[Number(b.dataset.meal)]));
+  document.querySelectorAll("[data-mdel]").forEach((b) => b.onclick = () => deleteMeal(S._meals[Number(b.dataset.mdel)], b));
+  document.querySelectorAll("[data-undofix]").forEach((b) => b.onclick = () => act(b, async () => { await unqueue("correcciones", b.dataset.undofix); }, "Deshecho"));
+  afterPantry();
 }
 
 const gramsPerUnit = (item) => { const m = /(\d+(?:[.,]\d+)?)\s*(g|ml)\b/.exec(item.unit || ""); return m ? parseFloat(m[1].replace(",", ".")) : null; };
@@ -565,20 +1013,24 @@ function afterTurnos() {
 
 function viewAjustes() {
   const g = generated();
-  const pend = ["comidas", "pesos_gym", "habitos", "turnos", "pesadas"].reduce((a, k) => a + webPending(k, (x) => !g || !x.creado || new Date(x.creado) > g).length, 0);
+  const pend = Object.keys(QUEUE_KEYS).reduce((a, k) => a + queued(k).length, 0);
   return `<div class="grid">
     ${card("c6", "Conexión", C.green, `<div class="stack"><div class="row"><span class="dot"></span><b>Conectado a tus datos de Halo</b></div>
       <div class="muted">Última sincronización de la app: ${g ? dayName(g, { weekday: "long", day: "numeric", month: "long" }) + ", " + g.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "—"} · Halo ${esc(L().version || "")}</div>
       <div class="muted">${pend ? `${pend} cosa${pend > 1 ? "s" : ""} apuntada${pend > 1 ? "s" : ""} aquí, esperando a que abras Halo.` : "No hay nada pendiente de enviar a la app."}</div>
       <div class="row" style="gap:10px;margin-top:6px"><button class="btn ghost" id="reload">Actualizar ahora</button><button class="btn ghost" id="logout">Quitar la clave de este navegador</button></div></div>`)}
+    ${goalsCard()}
+    ${widgetCard()}
     ${card("c6", "Cómo funciona", C.orange, `<div class="stack muted">
       <div>• Halo (en tu iPhone) sube tus datos cada vez que la abres o se actualiza en segundo plano.</div>
-      <div>• Esta web los lee de tu repositorio privado. Lo que apuntas aquí (comida, pesadas, pesos del gimnasio, hábitos y turnos) se guarda en la «bandeja» de Halo y la app lo recoge al abrirse.</div>
+      <div>• Esta web los lee de tu repositorio privado. Lo que haces aquí (comidas, pesadas, hábitos, despensa, turnos, objetivos, entrenos de Garmin…) se guarda en la «bandeja» de Halo y la app lo aplica al abrirse. Mientras tanto se ve como «pendiente» y lo puedes deshacer.</div>
       <div>• La clave se queda solo en este navegador. La web no guarda ningún dato tuyo.</div>
       <div>• Nueva versión de la app: <a href="https://github.com/angelperpoz-cmyk/entreno-app/releases/latest" target="_blank" rel="noopener">descargar Halo</a>.</div></div>`)}
+    ${queueCard()}
   </div>`;
 }
 function afterAjustes() {
+  afterSettingsCards();
   const r = $("#reload"); if (r) r.onclick = () => load();
   const lo = $("#logout"); if (lo) lo.onclick = () => { if (confirm("¿Quitar la clave de este navegador?")) { store.set("halo.token", null); S.token = null; S.latest = null; render(); } };
 }
@@ -593,8 +1045,8 @@ function viewLogin() {
 }
 
 // ---------- Render ----------
-const VIEWS = { hoy: [viewHoy, afterHoy], sueno: [viewSueno, afterSueno], carrera: [viewCarrera, afterCarrera], fuerza: [viewFuerza, afterFuerza], dieta: [viewDieta, afterDieta], turnos: [viewTurnos, afterTurnos], ajustes: [viewAjustes, afterAjustes] };
-const TITLES = { hoy: null, sueno: "Sueño", carrera: "Carrera", fuerza: "Fuerza", dieta: "Dieta", turnos: "Turnos", ajustes: "Ajustes" };
+const VIEWS = { hoy: [viewHoy, afterHoy], plan: [viewPlan, afterPlan], sueno: [viewSueno, afterSueno], carrera: [viewCarrera, afterCarrera], fuerza: [viewFuerza, afterFuerza], dieta: [viewDieta, afterDieta], turnos: [viewTurnos, afterTurnos], ajustes: [viewAjustes, afterAjustes] };
+const TITLES = { hoy: null, plan: "Tu semana", sueno: "Sueño", carrera: "Carrera", fuerza: "Fuerza", dieta: "Dieta", turnos: "Turnos", ajustes: "Ajustes" };
 
 function render() {
   charts.splice(0).forEach((c) => c.destroy());
@@ -618,17 +1070,15 @@ function render() {
       <div class="foot">Conectado con tu app Halo</div></aside>
     <main class="main"><div class="top"><div><div class="kicker">${esc(dayName(new Date()))}</div><h1>${esc(title)}</h1></div>
       <div class="sync">${S.loading ? "Actualizando…" : g ? `<span class="dot ${age > 360 ? "stale" : age > 90 ? "old" : ""}"></span>Datos de Halo ${age < 2 ? "ahora mismo" : age < 60 ? `hace ${Math.round(age)} min` : age < 1440 ? `hace ${Math.round(age / 60)} h` : `del ${g.toLocaleDateString("es-ES")}`}` : ""}
-      <button class="btn ghost small" id="refresh" title="Actualizar">↻</button></div></div>
+      <button class="btn ghost small" id="refresh" title="Actualizar">↻</button><button class="btn ghost small gear" data-tab="ajustes" title="Ajustes">${I.ajustes}</button></div></div>
       ${age > 360 ? `<div class="card" style="--accent:${C.yellow};margin-bottom:16px;padding:12px 16px"><span style="color:${C.yellow}">Abre Halo en el iPhone para traer los datos nuevos de Garmin.</span></div>` : ""}
       ${body}</main>
-    <nav class="tabbar">${TABS.filter(([id]) => id !== "ajustes" || true).map(([id, label]) => `<button data-tab="${id}" class="${S.tab === id ? "on" : ""}">${I[id]}<span>${label}</span></button>`).join("")}</nav></div>`;
+    <nav class="tabbar">${TABS.filter(([id]) => id !== "ajustes").map(([id, label]) => `<button data-tab="${id}" class="${S.tab === id ? "on" : ""}">${I[id]}<span>${label}</span></button>`).join("")}</nav></div>`;
   document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); });
   document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { S.tab = b.dataset.go; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); });
-  document.querySelectorAll("[data-habit]").forEach((b) => b.onclick = async () => {
-    b.disabled = true;
-    try { await send((o) => { (o.habitos = o.habitos || []).push({ id: uid("h"), fecha: today(), habito: b.dataset.habit, origen: "web", creado: new Date().toISOString() }); }, `hábito ${b.dataset.habit}`); toast("Hábito marcado"); render(); }
-    catch { toast("No se pudo guardar."); b.disabled = false; }
-  });
+  document.querySelectorAll("[data-htog]").forEach((b) => b.onclick = () => toggleHabit(b.dataset.htog, b));
+  document.querySelectorAll("[data-rest]").forEach((b) => b.onclick = () => toggleRest(b.dataset.rest, b));
+  const qw = $("#qaWeight"); if (qw) qw.onclick = openWeight;
   const rf = $("#refresh"); if (rf) rf.onclick = () => load();
   if (S.latest) VIEWS[S.tab][1]();
 }
