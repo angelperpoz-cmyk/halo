@@ -623,6 +623,13 @@ function queueCard() {
   };
   return card("c12", "Pendiente de llegar a Halo", C.yellow, rows.length ? `<div class="list">${rows.map((r) => `<div class="item"><span class="pill">${esc(r.l)}</span><div class="grow t">${esc(desc(r))}</div><span class="faint">${r.x.creado ? new Date(r.x.creado).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : ""}</span><button class="btn ghost small" data-cancel="${esc(r.k)}|${esc(r.x.id)}">Cancelar</button></div>`).join("")}</div>` : `<div class="empty">Nada pendiente: Halo ya tiene todo lo que has hecho aquí.</div>`);
 }
+function logCard() {
+  const log = L().registro;
+  if (!Array.isArray(log)) return "";
+  const col = { error: C.red, aviso: C.yellow, info: C.cyan };
+  return card("c12", "Registro de fallos de Halo", C.red, log.length ? `<div class="list">${log.slice(0, 25).map((e) => `<div class="item"><span class="pill" style="color:${col[e.nivel] || C.dim}">${esc(e.area)}</span><div class="grow t">${esc(e.mensaje)}${e.veces > 1 ? ` <span class="faint">×${e.veces}</span>` : ""}</div><span class="faint">${new Date(e.fecha).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></div>`).join("")}</div>
+    <div class="faint" style="margin-top:8px">Claude lo revisa para ir arreglando cosas. Se borra solo a los 7 días.</div>` : `<div class="empty">Sin fallos en los últimos 7 días 🎉</div>`);
+}
 function afterSettingsCards() {
   const gs = $("#goalSave");
   if (gs) gs.onclick = () => { const o = {}; document.querySelectorAll("[data-goal]").forEach((i) => { const v = parseFloat(i.value.replace(",", ".")); if (v > 0) o[i.dataset.goal] = v; });
@@ -1172,6 +1179,7 @@ function viewAjustes() {
       <div>• La clave se queda solo en este navegador. La web no guarda ningún dato tuyo.</div>
       <div>• Nueva versión de la app: <a href="https://github.com/angelperpoz-cmyk/entreno-app/releases/latest" target="_blank" rel="noopener">descargar Halo</a>.</div></div>`)}
     ${queueCard()}
+    ${logCard()}
   </div>`;
 }
 function afterAjustes() {
