@@ -1214,7 +1214,7 @@ function render() {
     <aside class="side"><div class="brand"><img src="apple-touch-icon.png" alt=""><div><b>Halo</b><small>web</small></div></div><nav class="nav">${nav}</nav>
       <div class="foot">Conectado con tu app Halo</div></aside>
     <main class="main"><div class="top"><div><div class="kicker">${esc(dayName(new Date()))}</div><h1>${esc(title)}</h1></div>
-      <div class="sync">${S.loading ? "Actualizando…" : g ? `<span class="dot ${age > 360 ? "stale" : age > 90 ? "old" : ""}"></span>Datos de Halo ${age < 2 ? "ahora mismo" : age < 60 ? `hace ${Math.round(age)} min` : age < 1440 ? `hace ${Math.round(age / 60)} h` : `del ${g.toLocaleDateString("es-ES")}`}` : ""}
+      <div class="sync">${S.loading ? "Actualizando…" : g ? `<span class="dot ${age > 360 ? "stale" : age > 30 ? "old" : ""}"></span>Datos de Halo ${age < 2 ? "ahora mismo" : age < 60 ? `hace ${Math.round(age)} min` : age < 1440 ? `hace ${Math.round(age / 60)} h` : `del ${g.toLocaleDateString("es-ES")}`}` : ""}
       <button class="btn ghost small" id="refresh" title="Actualizar">↻</button><button class="btn ghost small gear" data-tab="ajustes" title="Ajustes">${I.ajustes}</button></div></div>
       ${age > 360 ? `<div class="card" style="--accent:${C.yellow};margin-bottom:16px;padding:12px 16px"><span style="color:${C.yellow}">Abre Halo en el iPhone para traer los datos nuevos de Garmin.</span></div>` : ""}
       ${body}</main>
@@ -1224,7 +1224,12 @@ function render() {
   document.querySelectorAll("[data-htog]").forEach((b) => b.onclick = () => toggleHabit(b.dataset.htog, b));
   document.querySelectorAll("[data-rest]").forEach((b) => b.onclick = () => toggleRest(b.dataset.rest, b));
   const qw = $("#qaWeight"); if (qw) qw.onclick = openWeight;
-  const rf = $("#refresh"); if (rf) rf.onclick = () => load();
+  const rf = $("#refresh"); if (rf) rf.onclick = async () => {
+    await load();
+    const g = generated(), age = g ? (Date.now() - g) / 60000 : null;
+    if (age != null && age > 10) toast(`Ya tienes lo último que ha subido Halo (hace ${age < 60 ? Math.round(age) + " min" : Math.round(age / 60) + " h"}). Para datos nuevos, abre Halo en el iPhone y desliza hacia abajo.`);
+    else toast("Al día con Halo");
+  };
   if (S.latest) VIEWS[S.tab][1]();
 }
 
