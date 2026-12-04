@@ -923,7 +923,7 @@ function viewCarrera() {
         <div style="text-align:right"><div class="num" style="font-size:18px">${fmt(r.km, 2)} km</div><div class="faint">${esc(r.ritmo_min_km)} /km · <span style="color:${inZ2 ? C.green : C.yellow}">${fmt(r.fc_media)} ppm</span></div></div><span class="chev">›</span></button>`;
     }).join("")}</div>` : `<div class="empty">Sin carreras en las últimas 4 semanas.</div>`)}
     <div class="c5 stack" style="gap:16px">
-      ${card("", "Eficiencia aeróbica", C.green, `<div class="chart short"><canvas id="chEff"></canvas></div><div class="faint">Ritmo de cada rodaje llevado a 150 ppm. Más arriba = más rápido con el mismo pulso.</div>`)}
+      ${card("", "Eficiencia aeróbica", C.green, `<div class="chart short"><canvas id="chEff"></canvas></div><div class="faint">Ritmo de los kilómetros corriendo (sin calentar ni enfriar andando, sin cinta) llevado a 150 ppm. Más arriba = más rápido con el mismo pulso.</div>`)}
       ${card("", "Zapatillas", C.orange, shoes.length ? shoes.map((z) => `<div style="margin-bottom:12px"><div class="row between"><b>${esc(z.nombre)}</b><span class="muted">${fmt(z.km, 1)} / ${fmt(z.max_km)} km</span></div>${bar(z.km / (z.max_km || 700), z.km / (z.max_km || 700) > .85 ? C.red : C.orange)}</div>`).join("") : `<div class="muted">Sin zapatillas activas.</div>`)}
       ${card("", "Predicciones de carrera", C.purple, `<div class="tiles">${Object.entries(pred).map(([k, v]) => tile(k, esc(v), "", C.purple)).join("")}</div>`)}
     </div>
@@ -939,7 +939,14 @@ function afterCarrera() {
   const keys = [0, 1, 2, 3].map((i) => ymd(addDays(new Date(), -((new Date().getDay() + 6) % 7) - 7 * (3 - i))));
   chart("chKm", { type: "bar", data: { labels: keys.map((k) => "Sem. " + parseYmd(k).toLocaleDateString("es-ES", { day: "numeric", month: "short" })), datasets: [{ data: keys.map((k) => +(weeks[k] || 0).toFixed(1)), backgroundColor: keys.map((k, i) => i === 3 ? C.cyan : "rgba(54,214,240,.35)"), borderRadius: 8 }] },
     options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { ticks: { callback: (v) => v + " km" } } } } });
-  const eff = runs.filter((r) => r.fc_media >= 128 && r.fc_media <= 168 && r.km >= 3).map((r) => ({ x: new Date(r.inicio).toLocaleDateString("es-ES", { day: "numeric", month: "short" }), y: paceSec(r.ritmo_min_km) * r.fc_media / 150 }));
+  // Solo los kilómetros corriendo de verdad (sin calentar/enfriar andando) y sin cinta: si no, la media se hunde.
+  const effOf = (r) => {
+    if (/treadmill|cinta/i.test((r.tipo || "") + " " + (r.nombre || ""))) return null;
+    const km = (r.parciales || []).filter((p) => p.km >= 0.9 && p.fc >= 120 && p.fc <= 175).map((p) => ({ s: paceSec(p.ritmo), fc: p.fc })).filter((p) => p.s && p.s < 540);
+    if (km.length >= 2) return km.reduce((a, p) => a + p.s * p.fc / 150, 0) / km.length;
+    return r.fc_media >= 128 && r.fc_media <= 168 && r.km >= 3 ? paceSec(r.ritmo_min_km) * r.fc_media / 150 : null;
+  };
+  const eff = runs.map((r) => ({ x: new Date(r.inicio).toLocaleDateString("es-ES", { day: "numeric", month: "short" }), y: effOf(r) })).filter((e) => e.y);
   chart("chEff", { type: "line", data: { labels: eff.map((e) => e.x), datasets: [{ data: eff.map((e) => e.y), borderColor: C.green, backgroundColor: C.green, tension: .35, pointRadius: 4 }] },
     options: { plugins: { legend: { display: false }, tooltip: { callbacks: { label: (c) => paceStr(c.raw) + " /km a 150 ppm" } } }, scales: { y: { reverse: true, ticks: { callback: (v) => paceStr(v) } }, x: { grid: { display: false } } } } });
 }
