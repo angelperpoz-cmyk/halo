@@ -80,7 +80,12 @@ async function load(silent = false) {
   } catch (e) {
     S.error = e.status === 401 ? "La clave no es válida o ha caducado." : e.status === 404 ? "La clave no tiene acceso a halo-datos." : "No he podido conectar con GitHub.";
   }
-  S.loading = false; render();
+  S.loading = false;
+  // Si estás escribiendo (buscador, cantidades…), la recarga automática no te borra lo escrito:
+  // los datos nuevos ya están guardados y se ven en cuanto toques algo.
+  const a = document.activeElement;
+  if (silent && a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+  render();
 }
 
 /** Añade cosas a la bandeja de entrada de Halo (entrada.json), con reintento si la app escribió a la vez. */
@@ -116,6 +121,10 @@ function toast(msg, undo) {
 // ---------- Datos derivados ----------
 const L = () => S.latest || {};
 const today = () => ymd(new Date());
+/** Texto con saltos de línea → párrafos (los análisis de Claude vienen en varios párrafos). */
+const paras = (t) => String(t || "").split(/\n\s*\n|\n/).filter((x) => x.trim()).map((x) => `<p>${esc(x.trim())}</p>`).join("");
+/** «datos de ayer» / «datos del jue 3» para lo que viene de una copia de otro día. */
+const staleTag = (f) => f === ymd(addDays(new Date(), -1)) ? "datos de ayer" : `datos del ${esc(dayName(parseYmd(f), { weekday: "short", day: "numeric" }))}`;
 const generated = () => L().generado ? new Date(L().generado) : null;
 
 function foodToday() {
@@ -297,7 +306,7 @@ function habitList() {
   const emoji = { creatina: "☕️", pesada: "⚖️", proteina: "🍗", pasos: "🚶", magnesio: "💊", dormir: "🛏️" };
   return base.map((x) => {
     const auto = x.auto ?? ["proteina", "pasos"].includes(x.id);
-    const on = x.id === "proteina" ? f.protein >= g.protein : x.id === "pasos" ? (h.pasos || 0) >= (h.objetivo_pasos || GOALS.steps) : auto ? !!x.hecho : manual.has(x.id);
+    const on = x.id === "proteina" ? f.protein >= g.protein : x.id === "pasos" ? L().fecha === today() && (h.pasos || 0) >= (h.objetivo_pasos || GOALS.steps) : auto ? L().fecha === today() && !!x.hecho : manual.has(x.id);
     return { ...x, auto, on, emoji: emoji[x.id] || "✓", pending: !!q && !auto };
   });
 }
@@ -436,7 +445,7 @@ function viewPlan() {
         <button class="toggle ${rest ? "on" : ""}" data-rest="${date}" title="Marcar como día de descanso">${rest ? "Descanso ✓" : "Descanso"}${restQ ? " ·" : ""}</button></div></div>`;
   };
   return `<div class="grid">
-    ${card("c12", "Próximos 7 días", C.orange, `<div class="row wrap between" style="gap:14px">
+    ${card("c12", "Hoy y los 7 días siguientes", C.orange, `<div class="row wrap between" style="gap:14px">
       <div class="tiles" style="flex:1;min-width:280px;grid-template-columns:repeat(3,1fr)">${goal(runs, 3, 3, "Rodajes")}${goal(gyms, 2, 3, "Fuerza")}${goal(rests, 2, 2, "Descansos")}</div>
       <div class="muted" style="max-width:420px">${editable ? "Mueve un entreno con ⇄ (o arrástralo, en el ordenador), quítalo con ✕ o añade con «+ Añadir». 💡 = lo que te propone Halo según tus turnos." : "Para mover entrenos desde aquí, actualiza Halo a la 2.11 y ábrela una vez. Los descansos ya los puedes marcar."}</div></div>
       ${pend ? `<div class="pending" style="margin-top:12px">${pend} cambio${pend > 1 ? "s" : ""} pendiente${pend > 1 ? "s" : ""}: Halo los aplica en Garmin al abrirse.</div>` : ""}`)}
@@ -523,7 +532,7 @@ function suggestionCard(cls = "c4") {
   if (!s || L().fecha !== today() || !(s.propuesta || []).length) return "";
   const items = s.propuesta.map((p) => ({ ...p, cat: CAT.find((c) => c.id === p.id) || CAT.find((c) => c.name === p.producto) }));
   const tk = items.reduce((a, x) => a + (x.kcal || 0), 0), tp = items.reduce((a, x) => a + (x.proteina_g || 0), 0);
-  return card(cls, `Para la ${s.comida}`, C.green, `<div class="list">${items.map((x) => `<div class="item"><span class="icon">${x.cat ? x.cat.emoji : "🍽️"}</span><div class="grow"><div class="t">${esc(x.producto)}</div><div class="faint">${fmt(x.raciones, x.raciones % 1 ? 1 : 0)} × ${esc(x.cat ? x.cat.unit : "ración")}</div></div><b class="num">${fmt(x.kcal)}</b></div>`).join("")}</div>
+  return card(cls, `Para ${/^desayuno/i.test(s.comida) ? "el" : "la"} ${s.comida}`, C.green, `<div class="list">${items.map((x) => `<div class="item"><span class="icon">${x.cat ? x.cat.emoji : "🍽️"}</span><div class="grow"><div class="t">${esc(x.producto)}</div><div class="faint">${fmt(x.raciones, x.raciones % 1 ? 1 : 0)} × ${esc(x.cat ? x.cat.unit : "ración")}</div></div><b class="num">${fmt(x.kcal)}</b></div>`).join("")}</div>
     <div class="row between" style="margin-top:10px"><span class="muted">${fmt(tk)} kcal · ${fmt(tp)} g proteína</span><button class="btn green small" id="sugAll">Apuntar todo</button></div>
     <div class="faint" style="margin-top:6px">Con lo que tienes en la despensa, para llegar a tu objetivo.</div>`);
 }
@@ -541,7 +550,7 @@ function afterSuggestion() {
 // ---------- Sueño: ¿a qué hora me acuesto? ----------
 function bedtimeCard() {
   const c = L().cama_esta_noche || {};
-  const wake = (c.despertar || "7:00").split(":").map(Number), wakeMin = wake[0] * 60 + (wake[1] || 0);
+  const wake = (c.despertar || "7:45").split(":").map(Number), wakeMin = wake[0] * 60 + (wake[1] || 0);
   const rec = (c.acostarse || "23:00").split(":").map(Number), recMin = rec[0] * 60 + (rec[1] || 0);
   if (S.bed == null) S.bed = recMin;
   const bed = S.bed, sleepMin = ((wakeMin - bed + 1440) % 1440) - 15, cycles = sleepMin / 90;
@@ -551,7 +560,7 @@ function bedtimeCard() {
       <div style="text-align:right"><div class="label">Dormirías unas</div><div class="num mid" style="color:${col}">${hm(sleepMin / 60)}</div><div class="faint">${fmt(cycles, 1)} ciclos · despertador ${t(wakeMin)}</div></div></div>
     <input type="range" id="bedR" min="${21 * 60}" max="${25 * 60 + 30}" step="15" value="${bed < 12 * 60 ? bed + 1440 : bed}" style="width:100%;margin:16px 0 6px">
     <div class="row between faint"><span>21:00</span><span style="color:${C.purple}">Halo recomienda ${esc(c.acostarse || "—")}</span><span>01:30</span></div>
-    ${c.motivo ? `<div class="faint" style="margin-top:10px">${esc(c.motivo)}</div>` : ""}`);
+    ${c.motivo ? `<div class="faint" style="margin-top:10px">${esc(c.motivo)}</div>` : ""}`, L().fecha && L().fecha !== today() ? `<span class="pending">${staleTag(L().fecha)}</span>` : "");
 }
 function afterBedtime() {
   const r = $("#bedR"); if (!r) return;
@@ -677,6 +686,7 @@ function viewRun() {
   const full = splits.filter((p) => p.km >= 0.95 && p.ritmo_s);
   const fast = full.length ? Math.min(...full.map((p) => p.ritmo_s)) : null, slow = full.length ? Math.max(...full.map((p) => p.ritmo_s)) : null;
   const zones = det ? det.zonas || [] : [], zTot = zones.reduce((a, z) => a + z.s, 0);
+  const cinta = r.cinta ?? (r.tipo === "treadmill_running" || /cinta|treadmill/i.test(r.nombre || ""));
   const runs = runsList(), idx = runs.findIndex((x) => String(x.id) === id);
   const prev = runs[idx + 1], next = runs[idx - 1];
   const note = state === "loading" ? `<div class="muted">Cargando el detalle…</div>` : state === "missing" ? `<div class="pending">El detalle completo (gráficas, recorrido y zonas) llega con Halo 2.11: ábrela una vez y aparecerá aquí.</div>` : state === "error" ? `<div class="pending">No se pudo cargar el detalle. Prueba a actualizar.</div>` : "";
@@ -694,8 +704,8 @@ function viewRun() {
         ${z2 != null ? `<div class="pill" style="color:${z2 >= 50 ? C.green : C.yellow};font-size:14px;padding:8px 12px">${z2} % en Z2${over ? ` · ${over} % por encima` : ""}</div>` : ""}
       </div>
       <div class="tiles runstats" style="margin-top:16px">
-        ${tile("Distancia", fmt(r.km, 2), "km", C.cyan)}${tile("Tiempo", durStr(durS), "", "#fff")}${tile("Ritmo medio", esc(r.ritmo_medio || r.ritmo_min_km || "—"), "/km", C.cyan, r.ritmo_max ? `máx. ${r.ritmo_max}/km` : "")}
-        ${tile("Pulso medio", fmt(r.fc_media), "ppm", ZC[(zoneOf(r.fc_media) || 1) - 1], r.fc_max ? `máx. ${fmt(r.fc_max)}` : "")}${tile("Desnivel", "+" + fmt(r.desnivel_m), "m", C.yellow, r.desnivel_bajada_m != null ? `−${fmt(r.desnivel_bajada_m)} m` : "")}
+        ${tile("Distancia", fmt(r.km, 2), "km", C.cyan)}${tile("Tiempo", durStr(durS), "", "#fff")}${tile("Ritmo medio", esc(r.ritmo_medio || r.ritmo_min_km || "—"), "/km", C.cyan, r.ritmo_max && !cinta ? `máx. ${esc(r.ritmo_max)}/km` : cinta ? "en cinta" : "")}
+        ${tile("Pulso medio", fmt(r.fc_media), "ppm", ZC[(zoneOf(r.fc_media) || 1) - 1], r.fc_max ? `máx. ${fmt(r.fc_max)}` : "")}${tile("Desnivel", r.desnivel_m != null ? "+" + fmt(r.desnivel_m) : "—", r.desnivel_m != null ? "m" : "", C.yellow, r.desnivel_bajada_m != null ? `−${fmt(r.desnivel_bajada_m)} m` : "")}
         ${tile("Cadencia", fmt(r.cadencia), "ppm", C.purple, r.zancada_cm ? `zancada ${fmt(r.zancada_cm)} cm` : "")}${tile("Efecto aeróbico", fmt(r.efecto_aerobico, 1), "", C.green, r.efecto_anaerobico ? `anaeróbico ${fmt(r.efecto_anaerobico, 1)}` : "")}${tile("Calorías", fmt(r.kcal), "kcal", C.orange, r.carga || r.carga_garmin ? `carga ${fmt(r.carga || r.carga_garmin)}` : "")}
       </div>
       ${note ? `<div style="margin-top:12px">${note}</div>` : ""}
@@ -704,10 +714,11 @@ function viewRun() {
     ${det && (det.muestras || {}).km?.length ? card(det.recorrido?.length > 1 ? "c6" : "c12", "Gráfica", C.cyan, `<div class="seg" style="margin-bottom:10px">${[["pace", "Ritmo y pulso"], ["alt", "Altitud"]].map(([k, l]) => `<button data-rv="${k}" class="${S.runView === k ? "on" : ""}">${l}</button>`).join("")}</div><div class="chart tall"><canvas id="chRun"></canvas></div><div id="runHover" class="faint" style="min-height:18px;margin-top:6px"></div>`) : ""}
     ${splits.length ? card(zones.length ? "c8" : "c12", "Parciales", C.cyan, `<div class="splits"><div class="sp head"><span>Km</span><span>Ritmo</span><span></span><span>Pulso</span><span>Desn.</span></div>
       ${splits.map((p) => { const w = p.ritmo_s && fast && slow ? Math.max(0.12, Math.min(1, slow === fast ? 1 : 0.35 + 0.65 * (slow - p.ritmo_s) / (slow - fast))) : 0.5; const z = zoneOf(p.fc);
-        return `<div class="sp ${p.ritmo_s === fast && full.length > 1 ? "best" : ""}" data-split="${p.n}"><span class="faint">${p.km < 0.95 ? fmt(p.km, 2) : p.n}</span><b class="num">${esc(p.ritmo)}</b><span class="spbar"><i style="width:${Math.round(w * 100)}%"></i></span><span style="color:${z ? ZC[z - 1] : C.dim}">${fmt(p.fc)}</span><span class="faint">${p.desnivel != null ? "+" + fmt(p.desnivel) : ""}</span></div>`; }).join("")}</div>
-      ${fast ? `<div class="faint" style="margin-top:8px">Km más rápido ${paceStr(fast)}/km · más lento ${paceStr(slow)}/km · diferencia ${fmt(slow - fast)} s</div>` : ""}`) : ""}
+        return `<div class="sp ${!cinta && p.ritmo_s === fast && full.length > 1 ? "best" : ""}" data-split="${p.n}"><span class="faint">${p.km < 0.95 ? fmt(p.km, 2) : p.n}</span><b class="num">${esc(p.ritmo)}</b><span class="spbar"><i style="width:${Math.round(w * 100)}%"></i></span><span style="color:${z ? ZC[z - 1] : C.dim}">${fmt(p.fc)}</span><span class="faint">${p.desnivel != null ? "+" + fmt(p.desnivel) : ""}</span></div>`; }).join("")}</div>
+      ${cinta ? `<div class="faint" style="margin-top:8px">ⓘ En cinta el reloj estima el ritmo de cada parcial con la muñeca y no es fiable: el ritmo real es el medio (${esc(r.ritmo_medio || "—")}/km).</div>`
+        : fast ? `<div class="faint" style="margin-top:8px">Km más rápido ${paceStr(fast)}/km · más lento ${paceStr(slow)}/km · diferencia ${fmt(slow - fast)} s</div>` : ""}`) : ""}
     ${zones.length ? card("c4", "Zonas de pulso", C.green, `${zones.slice().reverse().map((z) => `<div style="margin-bottom:10px"><div class="row between"><span><b style="color:${ZC[z.zona - 1]}">Z${z.zona}</b> <span class="faint">${z.desde ? "desde " + fmt(z.desde) + " ppm" : ""}</span></span><span class="num">${durStr(z.s)} <span class="faint">${zTot ? Math.round(100 * z.s / zTot) : 0} %</span></span></div>${bar(zTot ? z.s / zTot : 0, ZC[z.zona - 1])}</div>`).join("")}<div class="faint">Tu Z2 para rodajes: 142–156 ppm.</div>`) : ""}
-    ${ai.claude || ai.iphone ? card("c12", "Análisis", C.purple, `${ai.claude ? `<div class="aiblock"><div class="label">Claude</div><p>${esc(ai.claude)}</p></div>` : ""}${ai.iphone ? `<div class="aiblock"><div class="label">Halo (en tu iPhone)</div><p>${esc(ai.iphone)}</p></div>` : ""}`) : ""}
+    ${ai.claude || ai.iphone ? card("c12", "Análisis", C.purple, `${ai.claude ? `<div class="aiblock"><div class="label">Claude</div>${paras(ai.claude)}</div>` : ""}${ai.iphone ? `<div class="aiblock"><div class="label">Halo (en tu iPhone)</div>${paras(ai.iphone)}</div>` : ""}`) : ""}
   </div>`;
 }
 
@@ -806,7 +817,7 @@ function viewHoy() {
       <button class="qa ${restToday ? "on" : ""}" data-rest="${today()}"><span class="e">😴</span><span>${restToday ? "Hoy descanso ✓" : "Hoy descanso"}</span></button>
       <button class="qa" data-go="plan"><span class="e">📅</span><span>Planificar semana</span></button>
     </div>
-    <section class="card hero c8" style="--accent:${rc};--glow:${rc}22"><h3>Recuperación${!isToday ? `<span class="right pending">datos del ${esc(d.fecha)}</span>` : ""}</h3>
+    <section class="card hero c8" style="--accent:${rc};--glow:${rc}22"><h3>Recuperación${!isToday ? `<span class="right pending">${staleTag(d.fecha)}</span>` : ""}</h3>
       <div class="row wrap" style="gap:22px;align-items:center">
         ${gauge(h.recuperacion, 100, rc, "r", ES.level[h.recuperacion_nivel] || "")}
         <div class="tiles" style="flex:1;min-width:260px">
@@ -821,10 +832,10 @@ function viewHoy() {
 
     ${card("c4", "Pasos", C.orange, `<div class="row" style="gap:18px">${ring((h.pasos || 0) / (h.objetivo_pasos || GOALS.steps), C.orange, 96, 11, `<span class="num" style="font-size:15px">${Math.round(100 * (h.pasos || 0) / (h.objetivo_pasos || GOALS.steps))}%</span>`)}
       <div><div class="num big">${fmt(h.pasos)}</div><div class="label">de ${fmt(h.objetivo_pasos || GOALS.steps)} · ${fmt(h.kcal_activas)} kcal activas</div></div></div>
-      <div class="chart short" style="margin-top:12px"><canvas id="chSteps"></canvas></div>`)}
+      <div class="chart short" style="margin-top:12px"><canvas id="chSteps"></canvas></div>`, !isToday ? `<span class="pending">${staleTag(d.fecha)}</span>` : "")}
 
     ${card("c4", "Hoy", C.orange, `<div class="stack">${shiftLine(t0, "Turno")}${plan(today())}</div>`, `<button class="linkbtn" data-go="plan">Cambiar ›</button>`)}
-    ${card("c4", "Mañana · " + dayName(addDays(new Date(), 1), { weekday: "long", day: "numeric" }), C.yellow, `<div class="stack">${shiftLine(t1, "Turno")}${plan(ymd(addDays(new Date(), 1)))}${tray}</div>`)}
+    ${card("c4", "Mañana · " + dayName(addDays(new Date(), 1), { weekday: "long", day: "numeric" }), C.yellow, `<div class="stack">${shiftLine(t1, "Turno")}${plan(ymd(addDays(new Date(), 1)))}${t1 && t1.trabaja ? tray : ""}</div>`)}
     ${card("c4", "Comida de hoy", C.green, `<div class="row" style="gap:16px">${ring(f.kcal / g.kcal, C.green, 96, 11, `<span class="num" style="font-size:15px">${fmt(Math.max(0, g.kcal - f.kcal))}</span>`)}
       <div style="flex:1"><div class="num mid">${fmt(f.kcal)}<span class="unit">/ ${fmt(g.kcal)} kcal</span></div><div class="label">${fmt(Math.max(0, g.kcal - f.kcal))} kcal te quedan</div>
       <div style="margin-top:10px" class="label">Proteína ${fmt(f.protein)} / ${fmt(g.protein)} g</div>${bar(f.protein / g.protein, C.cyan)}</div></div>
@@ -941,7 +952,7 @@ function viewFuerza() {
   const groups = ["Pecho", "Espalda", "Hombro", "Bíceps", "Tríceps", "Pierna", "Core"];
   return `<div class="grid">
     ${card("c12", "Recuperación muscular", C.orange, `<div class="tiles" style="grid-template-columns:repeat(auto-fit,minmax(110px,1fr))">${groups.map((g) => {
-      const last = muscles[g], days = last ? Math.floor((new Date() - new Date(last)) / 864e5) : null;
+      const last = muscles[g], days = last ? Math.round((parseYmd(today()) - parseYmd(ymd(new Date(last)))) / 864e5) : null;   // días de calendario: lo de ayer es «Ayer» aunque no hayan pasado 24 h
       const color = days == null ? C.dim : days < 2 ? C.yellow : C.green;
       return `<button class="tilebtn" data-muscle="${esc(g)}">${tile(g, days == null ? "—" : days === 0 ? "Hoy" : days === 1 ? "Ayer" : `Hace ${days} d`, "", color, "programar ›")}</button>`;
     }).join("")}</div><div class="faint" style="margin-top:10px">Verde = listo (48 h o más). Amarillo = entrenado hace menos de 2 días. Toca un grupo para programar una sesión.</div>`)}
@@ -985,7 +996,7 @@ function viewDieta() {
   const tr = trend(d.peso || []);
   // Gasto del día completo: lo de hoy hasta ahora o tu media de la última semana, lo que sea mayor.
   const past = (d.gasto_7d || []).filter((x) => x.fecha !== today() && x.kcal > 0);
-  const burn = Math.max((d.hoy || {}).kcal_gastadas || 0, past.length ? Math.round(past.reduce((a, x) => a + x.kcal, 0) / past.length) : 0) || null;
+  const burn = Math.max(d.fecha === today() ? (d.hoy || {}).kcal_gastadas || 0 : 0, past.length ? Math.round(past.reduce((a, x) => a + x.kcal, 0) / past.length) : 0) || null;
   const macro = (label, v, goal, color) => `<div><div class="row between"><span class="label">${label}</span><span><b>${fmt(v)}</b><span class="faint"> / ${fmt(goal)} g</span></span></div>${bar(v / goal, color)}</div>`;
   const entries = mealsToday();
   S._meals = entries;
