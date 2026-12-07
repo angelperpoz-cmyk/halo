@@ -234,11 +234,14 @@ const I = {
   fuerza: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12"/></svg>',
   dieta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3v8a2 2 0 0 0 4 0V3M9 11v10M17 3c-2 1-3 3-3 6s1 4 3 4v8"/></svg>',
   turnos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  mes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M7 14h2M11 14h2M15 14h2M7 17h2M11 17h2"/></svg>',
+  menu: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4h16v16H4z"/><path d="M4 9h16M9 9v11"/></svg>',
+  alimentos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 8h14l-1 12H6z"/><path d="M9 8V5a3 3 0 0 1 6 0v3"/></svg>',
   historia: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>',
   plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8.5 15l2 2 4-4"/></svg>',
   ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
 };
-const TABS = [["hoy", "Hoy"], ["plan", "Plan"], ["historia", "Tendencias"], ["sueno", "Sueño"], ["carrera", "Carrera"], ["fuerza", "Fuerza"], ["dieta", "Dieta"], ["turnos", "Turnos"], ["ajustes", "Ajustes"]];
+const TABS = [["hoy", "Hoy"], ["plan", "Plan"], ["mes", "Mes"], ["historia", "Tendencias"], ["sueno", "Sueño"], ["carrera", "Carrera"], ["fuerza", "Fuerza"], ["dieta", "Dieta"], ["menu", "Menú"], ["alimentos", "Alimentos"], ["turnos", "Turnos"], ["ajustes", "Ajustes"]];
 
 // ---------- Bandeja: lo que la web manda y Halo aún no ha leído ----------
 let _procSrc = null, _proc = new Set();
@@ -1225,8 +1228,8 @@ function viewLogin() {
 }
 
 // ---------- Render ----------
-const VIEWS = { hoy: [viewHoy, afterHoy], historia: [viewHistoria, afterHistoria], plan: [viewPlan, afterPlan], sueno: [viewSueno, afterSueno], carrera: [viewCarrera, afterCarrera], fuerza: [viewFuerza, afterFuerza], dieta: [viewDieta, afterDieta], turnos: [viewTurnos, afterTurnos], ajustes: [viewAjustes, afterAjustes] };
-const TITLES = { hoy: null, historia: "Tendencias", plan: "Tu semana", sueno: "Sueño", carrera: "Carrera", fuerza: "Fuerza", dieta: "Dieta", turnos: "Turnos", ajustes: "Ajustes" };
+const VIEWS = { hoy: [viewHoy, afterHoy], mes: [viewMes, afterMes], menu: [viewMenu, afterMenu], alimentos: [viewAlimentos, afterAlimentos], historia: [viewHistoria, afterHistoria], plan: [viewPlan, afterPlan], sueno: [viewSueno, afterSueno], carrera: [viewCarrera, afterCarrera], fuerza: [viewFuerza, afterFuerza], dieta: [viewDieta, afterDieta], turnos: [viewTurnos, afterTurnos], ajustes: [viewAjustes, afterAjustes] };
+const TITLES = { hoy: null, mes: "Calendario", menu: "Menú de la semana", alimentos: "Alimentos y despensa", historia: "Tendencias", plan: "Tu semana", sueno: "Sueño", carrera: "Carrera", fuerza: "Fuerza", dieta: "Dieta", turnos: "Turnos", ajustes: "Ajustes" };
 
 // ---------- Tendencias: todo tu historial (lo que la app no puede enseñar en grande) ----------
 // Junta los archivos diarios de halo-datos (dias/AAAA-MM-DD.json) y latest.json en una serie por día.
@@ -1444,6 +1447,243 @@ function afterCompare() {
   chart("cmpPace", { type: "line", data: { labels, datasets: ds("ritmo_s") }, options: { scales: { y: { reverse: true, ticks: { stepSize: 30, callback: (v) => paceStr(v) } } },
     plugins: { tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${paceStr(c.parsed.y)} /km` } } } } });
   chart("cmpHr", { type: "line", data: { labels, datasets: ds("fc") } });
+}
+
+// ---------- Calendario del mes: turnos + entrenos (arrastra para mover) ----------
+S.calMonth = S.calMonth || ymd(new Date()).slice(0, 7);
+function viewMes() {
+  const [y, m] = S.calMonth.split("-").map(Number);
+  const first = new Date(y, m - 1, 1), start = addDays(first, -((first.getDay() + 6) % 7));
+  const map = shiftsMap(), gw = garminWeek().filter((x) => !x.removed), t = today();
+  const acts = {};
+  (L().actividades_28d || []).forEach((a) => { const d = (a.inicio || "").slice(0, 10); (acts[d] = acts[d] || []).push(a); });
+  const cells = [...Array(42)].map((_, i) => {
+    const d = addDays(start, i), ds = ymd(d), inMonth = d.getMonth() === m - 1;
+    const sh = map[ds], past = ds < t;
+    const done = (acts[ds] || []).map((a) => `<div class="ev done" title="${esc(a.nombre)}">${/running|treadmill/.test(a.tipo) ? "🏃" : /strength/.test(a.tipo) ? "🏋️" : "✔︎"} ${esc(cleanName(a.nombre)).slice(0, 22)}${a.km ? ` · ${fmt(a.km, 1)} km` : ""}</div>`).join("");
+    const plan = gw.filter((x) => x.fecha === ds).map((x) => `<div class="ev ${x.carrera ? "run" : "gym"} ${x.pending ? "pend" : ""}" ${!past && (x.programado_id || x.isNew) ? `draggable="true" data-drag="${esc(x.key)}"` : ""} title="${esc(x.nombre)}">${x.carrera ? "🏃" : "🏋️"} ${esc(x.nombre).slice(0, 24)}</div>`).join("");
+    const rest = !plan && !done && isRest(ds) ? `<div class="ev restev">😴 Descanso</div>` : "";
+    return `<div class="mday ${inMonth ? "" : "out"} ${ds === t ? "today" : ""} ${past ? "past" : ""}" data-day="${ds}">
+      <div class="mtop"><span class="mnum">${d.getDate()}</span>${sh && !sh.cleared ? `<span class="chip" style="background:${shiftColor(sh.abrev, typeIndex(sh.abrev))}" title="${esc(sh.turno || "")}">${esc(sh.abrev)}</span>` : ""}</div>
+      ${done}${plan}${rest}</div>`;
+  }).join("");
+  const label = cap(first.toLocaleDateString("es-ES", { month: "long", year: "numeric" }));
+  return `<div class="grid"><section class="card c12" style="--accent:${C.orange}"><h3>${esc(label)}<span class="right">
+      <button class="btn ghost small" data-mnav="-1">‹</button> <button class="btn ghost small" data-mnav="0">Hoy</button> <button class="btn ghost small" data-mnav="1">›</button></span></h3>
+    <div class="mcal">${["L", "M", "X", "J", "V", "S", "D"].map((x) => `<div class="mhead">${x}</div>`).join("")}${cells}</div>
+    <div class="faint" style="margin-top:10px">Arrastra un entreno a otro día para moverlo en Garmin. Toca un día para programar un entreno o cambiar el turno. Los entrenos de Garmin llegan hasta 5 semanas vista; lo hecho, de las últimas 4 semanas.</div></section></div>`;
+}
+function afterMes() {
+  document.querySelectorAll("[data-mnav]").forEach((b) => b.onclick = () => {
+    const v = Number(b.dataset.mnav), [y, m] = S.calMonth.split("-").map(Number);
+    S.calMonth = v === 0 ? ymd(new Date()).slice(0, 7) : ymd(new Date(y, m - 1 + v, 1)).slice(0, 7); render(); });
+  document.querySelectorAll("[data-drag]").forEach((el) => {
+    el.ondragstart = (e) => { e.dataTransfer.setData("text/plain", el.dataset.drag); e.dataTransfer.effectAllowed = "move"; el.classList.add("dragging"); };
+    el.ondragend = () => el.classList.remove("dragging");
+    el.onclick = (e) => e.stopPropagation();
+  });
+  document.querySelectorAll(".mday").forEach((c) => {
+    const ds = c.dataset.day;
+    c.ondragover = (e) => { if (ds >= today()) { e.preventDefault(); c.classList.add("drop"); } };
+    c.ondragleave = () => c.classList.remove("drop");
+    c.ondrop = (e) => { e.preventDefault(); c.classList.remove("drop"); const x = findWk(e.dataTransfer.getData("text/plain")); if (x) moveWorkout(x, ds, null); };
+    c.onclick = () => openDaySheet(ds);
+  });
+}
+function openDaySheet(ds) {
+  const types = L().tipos_turno || [], sh = shiftsMap()[ds], future = ds >= today();
+  sheet(`<h3>${esc(dayName(parseYmd(ds)))}</h3>
+    <div class="label" style="margin-top:6px">Turno</div>
+    <div class="row wrap" style="gap:6px;margin:6px 0 14px">${types.map((t, i) => `<button class="btn small ${sh && sh.abrev === t.abrev ? "" : "ghost"}" data-setshift="${esc(t.abrev)}"><span class="chip" style="background:${shiftColor(t.abrev, i)}">${esc(t.abrev)}</span> ${esc(t.nombre)}</button>`).join("")}
+      <button class="btn small ghost" data-setshift="">Sin turno</button></div>
+    ${future ? `<button class="btn" style="width:100%" id="dsLib">Programar un entreno este día</button>` : ""}
+    <button class="btn ghost" style="width:100%;margin-top:8px" data-close>Cerrar</button>`, (m, close) => {
+    m.querySelectorAll("[data-setshift]").forEach((b) => b.onclick = () => { close(); act(null, async () => {
+      const it = stamp({ fecha: ds, turno: b.dataset.setshift }, "tu-" + ds);
+      await send((o) => { (o.turnos = o.turnos || []).push(it); }, `turno ${ds}`);
+      return () => unqueue("turnos", it.id); }, b.dataset.setshift ? `Turno ${b.dataset.setshift} el ${shortDay(ds)}` : `Sin turno el ${shortDay(ds)}`); });
+    const lb = m.querySelector("#dsLib"); if (lb) lb.onclick = () => { close(); openLibrary(ds); };
+  });
+}
+
+// ---------- Menú de la semana: arrastra platos y sale la lista de la compra ----------
+const MEALS = [["desayuno", "Desayuno"], ["comida", "Comida"], ["merienda", "Merienda"], ["cena", "Cena"]];
+S.menu = null; S.menuSha = null; S.menuWeek = S.menuWeek || 0; S.menuQuery = "";
+async function loadMenu() {
+  try { const f = await gh("menu.json"); S.menu = JSON.parse(b64dec(f.content)); S.menuSha = f.sha; }
+  catch (e) { S.menu = e.status === 404 ? {} : (S.menu || {}); }
+  render();
+}
+let _menuTimer = null;
+function saveMenu() {
+  clearTimeout(_menuTimer);
+  _menuTimer = setTimeout(async () => {
+    // Solo se guarda de hoy en adelante (y dos semanas atrás), para que el archivo no crezca sin fin.
+    const keep = ymd(addDays(new Date(), -14));
+    Object.keys(S.menu).forEach((d) => { if (d < keep) delete S.menu[d]; });
+    for (let i = 0; i < 3; i++) {
+      const res = await fetch(API + "menu.json", { method: "PUT", headers: { Authorization: `Bearer ${S.token}`, Accept: "application/vnd.github+json" },
+        body: JSON.stringify({ message: "Web: menú de la semana", content: b64enc(JSON.stringify(S.menu, null, 1)), ...(S.menuSha ? { sha: S.menuSha } : {}) }) });
+      if (res.ok) { S.menuSha = (await res.json()).content.sha; return; }
+      if (res.status === 409 || res.status === 422) { try { S.menuSha = (await gh("menu.json")).sha; } catch { S.menuSha = null; } continue; }
+      return toast("No se pudo guardar el menú");
+    }
+  }, 1200);
+}
+const menuDays = () => { const now = new Date(), mon = addDays(now, -((now.getDay() + 6) % 7) + 7 * S.menuWeek); return [...Array(7)].map((_, i) => ymd(addDays(mon, i))); };
+const cell = (d, meal) => ((S.menu[d] = S.menu[d] || {})[meal] = (S.menu[d] || {})[meal] || []);
+function dayTotals(d) {
+  const t = { kcal: 0, p: 0 };
+  MEALS.forEach(([k]) => ((S.menu[d] || {})[k] || []).forEach((x) => { const c = CAT.find((c) => c.id === x.id); if (c) { t.kcal += c.kcal * x.n; t.p += c.protein * x.n; } }));
+  return t;
+}
+function viewMenu() {
+  applyQueuedFoods();
+  if (S.menu == null) { setTimeout(loadMenu, 0); return `<div class="grid"><div class="c12 skeleton" style="height:420px"></div></div>`; }
+  const days = menuDays(), g = goals(), q = S.menuQuery.toLowerCase();
+  const pal = CAT.filter((c) => !q || c.name.toLowerCase().includes(q)).slice(0, 80);
+  const grid = `<div class="mrow mhrow"><div></div>${MEALS.map(([, l]) => `<div class="faint">${l}</div>`).join("")}</div>` + days.map((d) => { const tt = dayTotals(d), ok = tt.kcal > 0 && Math.abs(tt.kcal - g.kcal) < 200;
+    return `<div class="mrow ${d === today() ? "today" : ""}"><div class="mhead2"><b>${esc(dayName(parseYmd(d), { weekday: "short", day: "numeric" }))}</b>
+      <span class="faint" style="color:${tt.kcal ? (ok ? C.green : C.yellow) : ""}">${tt.kcal ? `${fmt(tt.kcal)} kcal<br>${fmt(tt.p)} g prot.` : "vacío"}</span>
+      <button class="linkbtn" data-copy="${d}" title="Copiar este día al siguiente">Copiar ↓</button>${d === today() ? `<button class="linkbtn" data-logday="${d}">Apuntar hoy</button>` : ""}</div>
+      ${MEALS.map(([k]) => `<div class="mslot" data-slot="${d}|${k}">
+        ${((S.menu[d] || {})[k] || []).map((x, i) => { const c = CAT.find((c) => c.id === x.id) || { emoji: "🍽️", name: x.id };
+          return `<div class="mitem"><span title="${esc(c.name)}">${c.emoji} ${esc(c.name)}</span><span class="stepper sm"><button data-mi="${d}|${k}|${i}" data-v="-1">−</button><b>${fmt(x.n, x.n % 1 ? 1 : 0)}</b><button data-mi="${d}|${k}|${i}" data-v="1">+</button></span></div>`; }).join("")}
+      </div>`).join("")}</div>`; }).join("");
+  return `<div class="grid">
+    <section class="card c3 menupal" style="--accent:${C.green}"><h3>Platos</h3>
+      <input type="search" id="mq" placeholder="Buscar alimento…" value="${esc(S.menuQuery)}">
+      <div class="palette">${pal.map((c) => `<div class="pitem" draggable="true" data-food-id="${esc(c.id)}" title="${esc(c.unit)}">${c.emoji} <span>${esc(c.name)}</span><span class="faint">${fmt(c.kcal)}</span></div>`).join("")}</div>
+      <div class="faint" style="margin-top:8px">Arrastra un plato a una comida (una ración). En el móvil: toca el plato y luego la comida.</div></section>
+    <section class="card c9" style="--accent:${C.green}"><h3>Menú de la semana<span class="right">
+      <button class="btn ghost small" data-mw="-1">‹</button> <button class="btn ghost small" data-mw="0">Esta semana</button> <button class="btn ghost small" data-mw="1">›</button>
+      <button class="btn green small" id="mShop">Lista de la compra</button></span></h3>
+      <div class="mweek">${grid}</div>
+      <div class="faint" style="margin-top:10px">Objetivo diario: ${fmt(g.kcal)} kcal y ${fmt(g.protein)} g de proteína. El menú se guarda en tus datos de Halo: Claude también lo ve.</div></section>
+  </div>`;
+}
+function afterMenu() {
+  if (S.menu == null) return;
+  const mq = $("#mq"); if (mq) mq.oninput = () => { S.menuQuery = mq.value; const pos = mq.selectionStart; render(); const n = $("#mq"); n.focus(); n.setSelectionRange(pos, pos); };
+  const add = (id, slot) => { const [d, k] = slot.split("|"), list = cell(d, k), ex = list.find((x) => x.id === id); ex ? ex.n++ : list.push({ id, n: 1 }); saveMenu(); render(); };
+  document.querySelectorAll("[data-food-id]").forEach((el) => {
+    el.ondragstart = (e) => e.dataTransfer.setData("text/plain", el.dataset.foodId);
+    el.onclick = () => { S.menuPick = el.dataset.foodId; document.querySelectorAll(".pitem").forEach((x) => x.classList.toggle("picked", x === el)); toast("Ahora toca la comida donde ponerlo"); };
+  });
+  document.querySelectorAll("[data-slot]").forEach((s) => {
+    s.ondragover = (e) => { e.preventDefault(); s.classList.add("drop"); };
+    s.ondragleave = () => s.classList.remove("drop");
+    s.ondrop = (e) => { e.preventDefault(); s.classList.remove("drop"); const id = e.dataTransfer.getData("text/plain"); if (id) add(id, s.dataset.slot); };
+    s.onclick = (e) => { if (e.target.closest("button")) return; if (S.menuPick) { const id = S.menuPick; S.menuPick = null; add(id, s.dataset.slot); } };
+  });
+  document.querySelectorAll("[data-mi]").forEach((b) => b.onclick = () => {
+    const [d, k, i] = b.dataset.mi.split("|"), list = cell(d, k), x = list[Number(i)];
+    x.n = Math.max(0, x.n + Number(b.dataset.v) * (x.n <= 1 && Number(b.dataset.v) < 0 ? 1 : 1));
+    if (x.n <= 0) list.splice(Number(i), 1);
+    saveMenu(); render(); });
+  document.querySelectorAll("[data-copy]").forEach((b) => b.onclick = () => {
+    const d = b.dataset.copy, nd = ymd(addDays(parseYmd(d), 1));
+    S.menu[nd] = JSON.parse(JSON.stringify(S.menu[d] || {})); saveMenu(); render(); toast(`Copiado al ${shortDay(nd)}`); });
+  document.querySelectorAll("[data-logday]").forEach((b) => b.onclick = () => {
+    const d = b.dataset.logday, hours = { desayuno: 8, comida: 14, merienda: 18, cena: 21 };
+    act(b, async () => {
+      const items = [];
+      MEALS.forEach(([k]) => ((S.menu[d] || {})[k] || []).forEach((x) => { const c = CAT.find((c) => c.id === x.id); if (!c) return;
+        const iso = `${d}T${pad(hours[k])}:00:00${nowISO().slice(19)}`;
+        items.push(stamp({ fecha: iso, nombre: `${c.name}${x.n !== 1 ? ` × ${fmt(x.n, 1)}` : ""}`, kcal: Math.round(c.kcal * x.n), proteina_g: +(c.protein * x.n).toFixed(1), hidratos_g: +(c.carbs * x.n).toFixed(1), grasa_g: +(c.fat * x.n).toFixed(1), producto: c.id, raciones: x.n }, "c")); }));
+      if (!items.length) throw new Error("vacío");
+      await send((o) => { (o.comidas = o.comidas || []).push(...items); }, `menú de ${d}`);
+      return () => unqueue("comidas", items.map((x) => x.id));
+    }, "Apuntado en Halo: llegará al abrir la app"); });
+  document.querySelectorAll("[data-mw]").forEach((b) => b.onclick = () => { const v = Number(b.dataset.mw); S.menuWeek = v === 0 ? 0 : S.menuWeek + v; render(); });
+  $("#mShop").onclick = openShopping;
+}
+function openShopping() {
+  const days = menuDays().filter((d) => d >= today()), need = {};
+  days.forEach((d) => MEALS.forEach(([k]) => ((S.menu[d] || {})[k] || []).forEach((x) => { need[x.id] = (need[x.id] || 0) + x.n; })));
+  const have = Object.fromEntries(pantry().items.map((x) => [x.id, x.raciones]));
+  const lines = Object.entries(need).map(([id, n]) => { const c = CAT.find((c) => c.id === id) || { name: id, unitsPerPack: 1, pack: "unidad", emoji: "🍽️" };
+    const falta = Math.max(0, n - (have[id] || 0)), packs = Math.ceil(falta / (c.unitsPerPack || 1));
+    return { c, n, have: have[id] || 0, packs }; }).sort((a, b) => b.packs - a.packs);
+  const buy = lines.filter((l) => l.packs > 0);
+  const text = buy.map((l) => `- ${l.packs} × ${l.c.pack || l.c.name} (${l.c.name})`).join("\n");
+  sheet(`<h3>Lista de la compra · ${days.length ? `${days[0] === today() ? "de hoy" : "del " + shortDay(days[0]).toLowerCase()} al ${shortDay(days[days.length - 1]).toLowerCase()}` : "esta semana"}</h3>
+    ${buy.length ? `<div class="list">${buy.map((l) => `<div class="item"><span class="icon">${l.c.emoji}</span><div class="grow"><div class="t">${l.packs} × ${esc(l.c.pack || l.c.name)}</div><div class="faint">${esc(l.c.name)} · necesitas ${fmt(l.n, 1)} raciones, tienes ${fmt(l.have, 1)}</div></div></div>`).join("")}</div>`
+      : `<div class="muted">Con lo que tienes en la despensa te llega para el menú de los días que quedan.</div>`}
+    ${lines.filter((l) => !l.packs).length ? `<div class="faint" style="margin-top:10px">Ya tienes: ${lines.filter((l) => !l.packs).map((l) => esc(l.c.name)).join(", ")}.</div>` : ""}
+    <div class="row" style="gap:8px;margin-top:14px">${buy.length ? `<button class="btn green" id="shCopy">Copiar lista</button>` : ""}<button class="btn ghost" data-close>Cerrar</button></div>`, (m) => {
+    const cb = m.querySelector("#shCopy"); if (cb) cb.onclick = async () => { try { await navigator.clipboard.writeText("Lista de la compra\n" + text); toast("Lista copiada: pégala en Notas o WhatsApp"); } catch { toast("No se pudo copiar"); } };
+  });
+}
+
+// ---------- Alimentos y despensa en tabla ----------
+S.foodSort = S.foodSort || "name"; S.foodFilter = "";
+/** Aplica encima del catálogo los alimentos creados o editados en la web que Halo aún no ha recogido. */
+function applyQueuedFoods() {
+  queued("correcciones", (x) => x.tipo === "alimento").forEach((x) => {
+    const v = { id: x.producto, emoji: x.emoji || "🍽️", name: x.nombre, unit: x.racion, kcal: x.kcal, protein: x.proteina_g, carbs: x.hidratos_g, fat: x.grasa_g, pack: x.paquete, unitsPerPack: x.raciones_paquete, pending: true };
+    const i = CAT.findIndex((c) => c.id === x.producto);
+    if (i >= 0) CAT[i] = { ...CAT[i], ...Object.fromEntries(Object.entries(v).filter(([, y]) => y != null)) }; else CAT.push(v);
+  });
+}
+function viewAlimentos() {
+  applyQueuedFoods();
+  const pan = Object.fromEntries(pantry().items.map((x) => [x.id, x.raciones]));
+  const use = L().uso_alimentos_30d || {};
+  const q = S.foodFilter.toLowerCase();
+  let rows = CAT.filter((c) => !q || c.name.toLowerCase().includes(q) || c.id.includes(q));
+  const sorters = { name: (a, b) => a.name.localeCompare(b.name), kcal: (a, b) => b.kcal - a.kcal, protein: (a, b) => b.protein / Math.max(1, b.kcal) - a.protein / Math.max(1, a.kcal), pantry: (a, b) => (pan[b.id] || 0) - (pan[a.id] || 0), use: (a, b) => (use[b.id] || 0) - (use[a.id] || 0) };
+  rows = rows.sort(sorters[S.foodSort] || sorters.name);
+  const th = (k, l) => `<th><button class="linkbtn ${S.foodSort === k ? "on" : ""}" data-fsort="${k}">${l}${S.foodSort === k ? " ▾" : ""}</button></th>`;
+  const inp = (id, k, v, w = 66, type = "number") => `<input class="tin" style="width:${w}px" type="${type}" ${type === "number" ? 'step="0.1" min="0"' : ""} data-fid="${esc(id)}" data-fk="${k}" value="${esc(v ?? "")}">`;
+  return `<div class="grid"><section class="card c12" style="--accent:${C.yellow}"><h3>Tus alimentos y la despensa<span class="right"><button class="btn green small" id="fNew">+ Nuevo alimento</button></span></h3>
+    <input type="search" id="fq" placeholder="Buscar…" value="${esc(S.foodFilter)}" style="max-width:320px;margin-bottom:10px">
+    <div class="tablewrap"><table class="tbl edit"><thead><tr><th></th>${th("name", "Alimento")}<th>Ración</th>${th("kcal", "Kcal")}${th("protein", "Prot. g")}<th>Hid. g</th><th>Grasa g</th><th>Paquete</th><th>Rac./paq.</th>${th("pantry", "En casa")}${th("use", "Uso 30 d")}<th></th></tr></thead><tbody>
+    ${rows.map((c) => `<tr data-row="${esc(c.id)}" class="${c.pending ? "pendrow" : ""}"><td>${c.emoji}</td><td>${inp(c.id, "nombre", c.name, 220, "text")}</td><td>${inp(c.id, "racion", c.unit, 110, "text")}</td>
+      <td>${inp(c.id, "kcal", c.kcal)}</td><td>${inp(c.id, "proteina_g", c.protein)}</td><td>${inp(c.id, "hidratos_g", c.carbs)}</td><td>${inp(c.id, "grasa_g", c.fat)}</td>
+      <td>${inp(c.id, "paquete", c.pack, 150, "text")}</td><td>${inp(c.id, "raciones_paquete", c.unitsPerPack, 56)}</td><td>${inp(c.id, "despensa", pan[c.id] ?? 0, 60)}</td>
+      <td class="faint">${fmt(use[c.id] || 0, 1)}</td><td><button class="btn small green hidden" data-fsave="${esc(c.id)}">Guardar</button></td></tr>`).join("")}
+    </tbody></table></div>
+    <div class="faint" style="margin-top:10px">Cambia cualquier valor y pulsa «Guardar» en esa fila. Halo lo aplica al abrirse (necesita la versión 2.31 o posterior para los datos del alimento; la despensa ya funciona).</div></section></div>`;
+}
+function afterAlimentos() {
+  const fq = $("#fq"); fq.oninput = () => { S.foodFilter = fq.value; const p = fq.selectionStart; render(); const n = $("#fq"); n.focus(); n.setSelectionRange(p, p); };
+  document.querySelectorAll("[data-fsort]").forEach((b) => b.onclick = () => { S.foodSort = b.dataset.fsort; render(); });
+  document.querySelectorAll("[data-fid]").forEach((i) => i.oninput = () => { const b = document.querySelector(`[data-fsave="${CSS.escape(i.dataset.fid)}"]`); b && b.classList.remove("hidden"); });
+  document.querySelectorAll("[data-fsave]").forEach((b) => b.onclick = () => {
+    const id = b.dataset.fsave, c = CAT.find((x) => x.id === id) || {}, v = {};
+    document.querySelectorAll(`[data-fid="${CSS.escape(id)}"]`).forEach((i) => { v[i.dataset.fk] = i.type === "number" ? parseFloat(i.value) : i.value.trim(); });
+    act(b, async () => {
+      const items = [];
+      const changed = ["nombre", "racion", "kcal", "proteina_g", "hidratos_g", "grasa_g", "paquete", "raciones_paquete"].some((k) => {
+        const old = { nombre: c.name, racion: c.unit, kcal: c.kcal, proteina_g: c.protein, hidratos_g: c.carbs, grasa_g: c.fat, paquete: c.pack, raciones_paquete: c.unitsPerPack }[k];
+        return String(old ?? "") !== String(v[k] ?? ""); });
+      if (changed) items.push(stamp({ tipo: "alimento", producto: id, nombre: v.nombre, racion: v.racion, kcal: v.kcal, proteina_g: v.proteina_g, hidratos_g: v.hidratos_g, grasa_g: v.grasa_g, paquete: v.paquete, raciones_paquete: v.raciones_paquete, emoji: c.emoji }, "cor"));
+      const pan = (pantry().items.find((x) => x.id === id) || {}).raciones ?? 0;
+      if (!isNaN(v.despensa) && v.despensa !== pan) items.push(stamp({ tipo: "despensa", producto: id, raciones: v.despensa }, "cor"));
+      if (!items.length) return null;
+      await send((o) => { (o.correcciones = o.correcciones || []).push(...items); }, `alimento ${v.nombre}`);
+      return () => unqueue("correcciones", items.map((x) => x.id));
+    }, `${v.nombre}: guardado`); });
+  $("#fNew").onclick = () => sheet(`<h3>Nuevo alimento</h3><div class="formgrid">
+      <label><span class="label">Nombre</span><input id="nN" type="text" placeholder="Pan de molde integral"></label>
+      <label><span class="label">Ración</span><input id="nR" type="text" placeholder="2 rebanadas (60 g)"></label>
+      <label><span class="label">Emoji</span><input id="nE" type="text" value="🍽️"></label>
+      <label><span class="label">Kcal</span><input id="nK" type="number" step="1"></label>
+      <label><span class="label">Proteína g</span><input id="nP" type="number" step="0.1"></label>
+      <label><span class="label">Hidratos g</span><input id="nH" type="number" step="0.1"></label>
+      <label><span class="label">Grasa g</span><input id="nG" type="number" step="0.1"></label>
+      <label><span class="label">Paquete</span><input id="nPq" type="text" placeholder="bolsa de 450 g"></label>
+      <label><span class="label">Raciones por paquete</span><input id="nRp" type="number" step="0.5" value="1"></label></div>
+      <div class="row" style="gap:8px;margin-top:14px"><button class="btn green" id="nSave">Guardar</button><button class="btn ghost" data-close>Cancelar</button></div>`, (m, close) => {
+    m.querySelector("#nSave").onclick = () => {
+      const g = (id) => m.querySelector(id).value.trim(), n = (id) => parseFloat(m.querySelector(id).value);
+      if (!g("#nN") || isNaN(n("#nK"))) return toast("Pon al menos el nombre y las kcal");
+      const id = "web-" + g("#nN").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "-").slice(0, 30);
+      close();
+      act(null, async () => { const it = await fixItem({ tipo: "alimento", producto: id, nombre: g("#nN"), racion: g("#nR") || "ración", emoji: g("#nE") || "🍽️", kcal: n("#nK"), proteina_g: n("#nP") || 0, hidratos_g: n("#nH") || 0, grasa_g: n("#nG") || 0, paquete: g("#nPq") || "paquete", raciones_paquete: n("#nRp") || 1 }, "alimento"); return () => unqueue("correcciones", it.id); }, `${g("#nN")}: se añadirá a Halo`);
+    };
+  });
 }
 
 function render() {
