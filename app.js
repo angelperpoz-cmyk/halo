@@ -234,10 +234,11 @@ const I = {
   fuerza: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12"/></svg>',
   dieta: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 3v8a2 2 0 0 0 4 0V3M9 11v10M17 3c-2 1-3 3-3 6s1 4 3 4v8"/></svg>',
   turnos: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  historia: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-5 3 3 5-7"/></svg>',
   plan: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M8.5 15l2 2 4-4"/></svg>',
   ajustes: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
 };
-const TABS = [["hoy", "Hoy"], ["plan", "Plan"], ["sueno", "Sueño"], ["carrera", "Carrera"], ["fuerza", "Fuerza"], ["dieta", "Dieta"], ["turnos", "Turnos"], ["ajustes", "Ajustes"]];
+const TABS = [["hoy", "Hoy"], ["plan", "Plan"], ["historia", "Tendencias"], ["sueno", "Sueño"], ["carrera", "Carrera"], ["fuerza", "Fuerza"], ["dieta", "Dieta"], ["turnos", "Turnos"], ["ajustes", "Ajustes"]];
 
 // ---------- Bandeja: lo que la web manda y Halo aún no ha leído ----------
 let _procSrc = null, _proc = new Set();
@@ -904,6 +905,7 @@ function afterSueno() {
 
 function runsList() { return (L().actividades_28d || []).filter((a) => /running|treadmill/.test(a.tipo || "")); }
 function viewCarrera() {
+  if (S.comparing) return viewCompare();
   if (S.runId) return viewRun();
   const runs = runsList(), shoes = (L().zapatillas || []).filter((z) => z.activa), pred = L().predicciones || {};
   const km = runs.reduce((a, r) => a + (r.km || 0), 0);
@@ -917,11 +919,11 @@ function viewCarrera() {
       return `${up.length ? `<div class="list">${up.map((x) => `<div class="item"><span class="icon">🏃</span><div class="grow"><div class="t">${esc(x.nombre)}</div><div class="faint">${shortDay(x.fecha)}${x.pending ? ' · <span class="pending">pendiente</span>' : ""}</div></div></div>`).join("")}</div>` : `<div class="muted">No tienes rodajes programados esta semana.</div>`}
       <button class="btn" style="margin-top:12px;width:100%" data-go="plan">Cambiar en el plan de la semana</button>
       <div class="faint" style="margin-top:10px">Para rutas desde casa, usa Halo en el iPhone (Carrera → Rutas).</div>`; })())}
-    ${card("c7", "Carreras", C.cyan, runs.length ? `<div class="list">${runs.map((r) => {
+    ${card("c7", "Carreras", C.cyan, (S.selectMode ? `<div class="pending" style="margin-bottom:8px">Elige dos carreras para compararlas (${S.compare.length}/2)</div>` : "") + (runs.length ? `<div class="list">${runs.map((r) => {
       const d = new Date(r.inicio), inZ2 = r.fc_media >= 138 && r.fc_media <= 158;
-      return `<button class="item runrow" data-run="${r.id}"><span class="icon">🏃</span><div class="grow" style="text-align:left"><div class="t">${esc(cleanName(r.nombre))}</div><div class="faint">${dayName(d, { weekday: "short", day: "numeric", month: "short" })} · ${fmt(r.duracion_min)}′ · TE ${fmt(r.efecto_aerobico, 1)}</div></div>
+      return `<button class="item runrow ${S.compare.includes(String(r.id)) ? "sel" : ""}" data-run="${r.id}"><span class="icon">🏃</span><div class="grow" style="text-align:left"><div class="t">${esc(cleanName(r.nombre))}</div><div class="faint">${dayName(d, { weekday: "short", day: "numeric", month: "short" })} · ${fmt(r.duracion_min)}′ · TE ${fmt(r.efecto_aerobico, 1)}</div></div>
         <div style="text-align:right"><div class="num" style="font-size:18px">${fmt(r.km, 2)} km</div><div class="faint">${esc(r.ritmo_min_km)} /km · <span style="color:${inZ2 ? C.green : C.yellow}">${fmt(r.fc_media)} ppm</span></div></div><span class="chev">›</span></button>`;
-    }).join("")}</div>` : `<div class="empty">Sin carreras en las últimas 4 semanas.</div>`)}
+    }).join("")}</div>` : `<div class="empty">Sin carreras en las últimas 4 semanas.</div>`), runs.length > 1 ? `<button class="linkbtn" id="cmpMode">${S.selectMode ? "Cancelar" : "Comparar dos ⇄"}</button>` : "")}
     <div class="c5 stack" style="gap:16px">
       ${card("", "Eficiencia aeróbica", C.green, `<div class="chart short"><canvas id="chEff"></canvas></div><div class="faint">Ritmo de los kilómetros corriendo (sin calentar ni enfriar andando, sin cinta) llevado a 150 ppm. Más arriba = más rápido con el mismo pulso.</div>`)}
       ${card("", "Zapatillas", C.orange, shoes.length ? shoes.map((z) => `<div style="margin-bottom:12px"><div class="row between"><b>${esc(z.nombre)}</b><span class="muted">${fmt(z.km, 1)} / ${fmt(z.max_km)} km</span></div>${bar(z.km / (z.max_km || 700), z.km / (z.max_km || 700) > .85 ? C.red : C.orange)}</div>`).join("") : `<div class="muted">Sin zapatillas activas.</div>`)}
@@ -930,9 +932,16 @@ function viewCarrera() {
   </div>`;
 }
 function afterCarrera() {
+  if (S.comparing) return afterCompare();
   if (S.runId) return afterRun();
   afterPace();
-  document.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => openRun(b.dataset.run));
+  document.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => {
+    if (!S.selectMode) return openRun(b.dataset.run);
+    const id = b.dataset.run;
+    S.compare = S.compare.includes(id) ? S.compare.filter((x) => x !== id) : [...S.compare, id].slice(-2);
+    if (S.compare.length === 2) { S.selectMode = false; openCompare(); } else render();
+  });
+  const cm = $("#cmpMode"); if (cm) cm.onclick = () => { S.selectMode = !S.selectMode; S.compare = []; render(); };
   const runs = runsList().slice().reverse();
   const weeks = {};
   runs.forEach((r) => { const d = new Date(r.inicio), m = addDays(d, -((d.getDay() + 6) % 7)); const k = ymd(m); weeks[k] = (weeks[k] || 0) + r.km; });
@@ -1216,8 +1225,226 @@ function viewLogin() {
 }
 
 // ---------- Render ----------
-const VIEWS = { hoy: [viewHoy, afterHoy], plan: [viewPlan, afterPlan], sueno: [viewSueno, afterSueno], carrera: [viewCarrera, afterCarrera], fuerza: [viewFuerza, afterFuerza], dieta: [viewDieta, afterDieta], turnos: [viewTurnos, afterTurnos], ajustes: [viewAjustes, afterAjustes] };
-const TITLES = { hoy: null, plan: "Tu semana", sueno: "Sueño", carrera: "Carrera", fuerza: "Fuerza", dieta: "Dieta", turnos: "Turnos", ajustes: "Ajustes" };
+const VIEWS = { hoy: [viewHoy, afterHoy], historia: [viewHistoria, afterHistoria], plan: [viewPlan, afterPlan], sueno: [viewSueno, afterSueno], carrera: [viewCarrera, afterCarrera], fuerza: [viewFuerza, afterFuerza], dieta: [viewDieta, afterDieta], turnos: [viewTurnos, afterTurnos], ajustes: [viewAjustes, afterAjustes] };
+const TITLES = { hoy: null, historia: "Tendencias", plan: "Tu semana", sueno: "Sueño", carrera: "Carrera", fuerza: "Fuerza", dieta: "Dieta", turnos: "Turnos", ajustes: "Ajustes" };
+
+// ---------- Tendencias: todo tu historial (lo que la app no puede enseñar en grande) ----------
+// Junta los archivos diarios de halo-datos (dias/AAAA-MM-DD.json) y latest.json en una serie por día.
+// Cada día se resume y se guarda en el navegador: solo se descargan los días nuevos.
+S.hist = null; S.histLoading = false; S.histRange = Number(store.get("halo.histRange")) || 30;
+S.histMetrics = (store.get("halo.histMetrics") || "peso,vfc").split(",").filter(Boolean);
+S.compare = []; S.comparing = false;
+
+const HMET = {
+  peso: { label: "Peso", unit: "kg", color: C.orange, dec: 1, axis: "kg" },
+  sueno: { label: "Sueño", unit: "h", color: C.purple, dec: 1, axis: "h" },
+  nota: { label: "Nota de sueño", unit: "", color: "#c3a8ff", dec: 0, axis: "pts" },
+  vfc: { label: "VFC", unit: "ms", color: C.green, dec: 0, axis: "ms" },
+  fcr: { label: "FC en reposo", unit: "ppm", color: C.red, dec: 0, axis: "ppm" },
+  recup: { label: "Recuperación", unit: "", color: C.yellow, dec: 0, axis: "pts" },
+  bb: { label: "Body Battery al despertar", unit: "", color: C.cyan, dec: 0, axis: "pts" },
+  pasos: { label: "Pasos", unit: "", color: "#ffb020", dec: 0, axis: "pasos" },
+  kin: { label: "Kcal comidas", unit: "kcal", color: C.green, dec: 0, axis: "kcal" },
+  kout: { label: "Kcal gastadas", unit: "kcal", color: C.orange, dec: 0, axis: "kcal" },
+  prot: { label: "Proteína", unit: "g", color: C.cyan, dec: 0, axis: "g" },
+  km: { label: "Km corridos", unit: "km", color: C.blue, dec: 1, axis: "km" },
+  carga: { label: "Carga de entreno", unit: "", color: "#ff8a5b", dec: 0, axis: "carga" },
+  estres: { label: "Estrés medio", unit: "", color: "#8c8c8c", dec: 0, axis: "pts" },
+};
+
+/** Resumen por día de un archivo completo de Halo. */
+function digest(f) {
+  const out = {}, put = (date, k, v) => { if (v == null || isNaN(v)) return; (out[date] = out[date] || {})[k] = Number(v); };
+  const sinReg = new Set(f.dias_sin_registro_comida || []);
+  (f.peso || []).forEach((p) => put(p.fecha, "peso", p.kg));
+  (f.sueno_7_noches || []).forEach((n) => { put(n.noche, "sueno", n.horas); put(n.noche, "nota", n.puntuacion); put(n.noche, "vfc", n.vfc_ms); put(n.noche, "fcr", n.fc_reposo); });
+  (f.pasos_7d || []).forEach((p) => put(p.fecha, "pasos", p.pasos));
+  (f.gasto_7d || []).forEach((p) => put(p.fecha, "kout", p.kcal));
+  (f.comida_7d || []).forEach((p) => { if (!sinReg.has(p.fecha) && p.kcal > 300) { put(p.fecha, "kin", p.kcal); put(p.fecha, "prot", p.proteina_g); } });
+  const h = f.hoy || {};
+  if (f.fecha) { put(f.fecha, "recup", h.recuperacion); put(f.fecha, "bb", h.body_battery_al_despertar); put(f.fecha, "estres", h.estres_medio); }
+  const km = {}, carga = {};
+  (f.actividades_28d || []).forEach((a) => { const d = (a.inicio || "").slice(0, 10); if (!d) return;
+    if (/running|treadmill/.test(a.tipo || "")) km[d] = (km[d] || 0) + (a.km || 0);
+    carga[d] = (carga[d] || 0) + (a.carga_garmin || 0); });
+  Object.entries(km).forEach(([d, v]) => put(d, "km", v));
+  Object.entries(carga).forEach(([d, v]) => put(d, "carga", v));
+  return out;
+}
+
+async function loadHistory(force = false) {
+  if (S.histLoading || (S.hist && !force)) return;
+  S.histLoading = true; render();
+  const days = {};
+  const merge = (dg, priority) => Object.entries(dg).forEach(([d, v]) => {
+    days[d] = days[d] || {};
+    Object.entries(v).forEach(([k, x]) => { if (priority || days[d][k] == null) days[d][k] = x; });
+  });
+  try {
+    const list = (await gh("dias")).filter((x) => /^\d{4}-\d{2}-\d{2}\.json$/.test(x.name)).sort((a, b) => a.name.localeCompare(b.name));
+    for (const file of list) {
+      const key = "halo.hist." + file.name, cached = store.get(key);
+      let dg = null;
+      if (cached) { try { const c = JSON.parse(cached); if (c.sha === file.sha) dg = c.d; } catch {} }
+      if (!dg) {
+        try { dg = digest(await gh("dias/" + file.name, { raw: true })); store.set(key, JSON.stringify({ sha: file.sha, d: dg })); }
+        catch { continue; }
+      }
+      merge(dg, true);   // los archivos más nuevos pisan a los viejos (datos más completos)
+    }
+  } catch {}
+  if (S.latest) merge(digest(S.latest), true);
+  S.hist = days; S.histLoading = false; render();
+}
+
+function histSeries(range) {
+  const days = S.hist || {}, all = Object.keys(days).sort();
+  if (!all.length) return [];
+  const end = today(), start = range ? ymd(addDays(new Date(), -range + 1)) : all[0];
+  const out = [];
+  for (let d = parseYmd(start); ymd(d) <= end; d = addDays(d, 1)) out.push({ date: ymd(d), ...(days[ymd(d)] || {}) });
+  return out;
+}
+const avg = (xs) => { const v = xs.filter((x) => x != null && !isNaN(x)); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+
+/** Relaciones sencillas entre tus datos (solo si hay días suficientes para que signifique algo). */
+function insights(rows) {
+  const out = [], next = {};
+  rows.forEach((r, i) => { next[r.date] = rows[i + 1]; });
+  const cmp = (label, groupA, groupB, key, fmtV, better) => {
+    const a = avg(groupA.map((r) => r[key])), b = avg(groupB.map((r) => r[key]));
+    if (groupA.length < 4 || groupB.length < 4 || a == null || b == null) return;
+    const diff = a - b; if (Math.abs(diff) < 0.02 * Math.abs(b || 1)) return;
+    out.push({ text: label(fmtV(a), fmtV(b)), good: better(diff) });
+  };
+  const sleepy = rows.filter((r) => r.sueno >= 7), short = rows.filter((r) => r.sueno != null && r.sueno < 7);
+  cmp((a, b) => `Las noches de 7 h o más tu VFC es de ${a} ms, frente a ${b} ms cuando duermes menos.`, sleepy, short, "vfc", (x) => fmt(x), (d) => d > 0);
+  cmp((a, b) => `Con 7 h o más de sueño, la recuperación media es ${a}; con menos, ${b}.`, sleepy, short, "recup", (x) => fmt(x), (d) => d > 0);
+  const runDays = rows.filter((r) => r.km > 0).map((r) => next[r.date]).filter(Boolean);
+  const restDays = rows.filter((r) => !r.km && !r.carga).map((r) => next[r.date]).filter(Boolean);
+  cmp((a, b) => `El día después de correr tu VFC media es ${a} ms; después de un día sin entreno, ${b} ms.`, runDays, restDays, "vfc", (x) => fmt(x), (d) => d >= 0);
+  const active = rows.filter((r) => r.pasos >= 10000), lazy = rows.filter((r) => r.pasos != null && r.pasos < 10000);
+  cmp((a, b) => `Los días de 10.000 pasos o más duermes ${a}; los demás, ${b}.`, active.map((r) => next[r.date]).filter(Boolean), lazy.map((r) => next[r.date]).filter(Boolean), "sueno", (x) => hm(x), (d) => d > 0);
+  const kin = rows.filter((r) => r.kin != null && r.kout != null);
+  if (kin.length >= 5) {
+    const bal = avg(kin.map((r) => r.kin - r.kout));
+    out.push({ text: `En los ${kin.length} días con comida apuntada, comes de media ${fmt(Math.abs(bal))} kcal ${bal < 0 ? "por debajo" : "por encima"} de lo que gastas: unos ${fmt(Math.abs(bal) * 7 / 7700, 2)} kg a la semana ${bal < 0 ? "menos" : "más"}.`, good: bal < 0 && bal > -1000 });
+  }
+  return out;
+}
+
+function weekRows(rows) {
+  const weeks = {};
+  rows.forEach((r) => { const d = parseYmd(r.date), mon = ymd(addDays(d, -((d.getDay() + 6) % 7))); (weeks[mon] = weeks[mon] || []).push(r); });
+  return Object.entries(weeks).sort((a, b) => b[0].localeCompare(a[0])).map(([mon, rs]) => ({
+    mon, km: rs.reduce((a, r) => a + (r.km || 0), 0), sueno: avg(rs.map((r) => r.sueno)), vfc: avg(rs.map((r) => r.vfc)),
+    pasos: avg(rs.map((r) => r.pasos)), kin: avg(rs.map((r) => r.kin)), kout: avg(rs.map((r) => r.kout)),
+    peso: avg(rs.map((r) => r.peso)), recup: avg(rs.map((r) => r.recup)) }))
+    .filter((w) => w.km > 0 || [w.sueno, w.vfc, w.pasos, w.kin, w.kout, w.peso].some((x) => x != null));
+}
+
+function viewHistoria() {
+  if (!S.hist) {
+    setTimeout(() => loadHistory(), 0);
+    return `<div class="grid"><div class="c12 skeleton" style="height:320px"></div><div class="c6 skeleton" style="height:200px"></div><div class="c6 skeleton" style="height:200px"></div></div>`;
+  }
+  const rows = histSeries(S.histRange), first = Object.keys(S.hist).sort()[0];
+  const ranges = [[7, "7 días"], [30, "30 días"], [90, "3 meses"], [365, "1 año"], [0, "Todo"]];
+  const chips = Object.entries(HMET).map(([k, m]) => `<button class="chipbtn ${S.histMetrics.includes(k) ? "on" : ""}" data-metric="${k}" style="--c:${m.color}">${esc(m.label)}</button>`).join("");
+  const stats = S.histMetrics.map((k) => { const m = HMET[k], v = rows.map((r) => r[k]).filter((x) => x != null);
+    const first = v[0], last = v[v.length - 1];
+    return tile(m.label + " (media)", fmt(avg(v), m.dec), m.unit ? " " + m.unit : "", m.color, v.length > 1 ? `de ${fmt(first, m.dec)} a ${fmt(last, m.dec)} · ${v.length} días` : `${v.length} día${v.length === 1 ? "" : "s"}`); }).join("");
+  const ins = insights(rows);
+  const wk = weekRows(rows);
+  return `<div class="grid">
+    <section class="card c12" style="--accent:${C.cyan}"><h3>Compara tus datos<span class="right">
+      ${ranges.map(([n, l]) => `<button class="btn small ${S.histRange === n ? "" : "ghost"}" data-range="${n}">${l}</button>`).join(" ")}</span></h3>
+      <div class="mchips">${chips}</div>
+      <div class="faint" style="margin:6px 0 10px">Elige hasta dos datos para verlos juntos. Historial desde el ${esc(dayName(parseYmd(first), { day: "numeric", month: "long", year: "numeric" }))}; crece solo cada día que Halo sube datos.</div>
+      <div class="chart tall"><canvas id="chHist"></canvas></div>
+      <div class="tiles" style="margin-top:14px">${stats}</div></section>
+
+    ${card("c6", "Lo que dicen tus datos", C.green, ins.length ? `<div class="stack">${ins.map((x) => `<div class="row"><span style="color:${x.good ? C.green : C.yellow}">●</span><span>${esc(x.text)}</span></div>`).join("")}</div>
+      <div class="faint" style="margin-top:10px">Se calcula con el periodo elegido. Cuantos más días, más fiable.</div>`
+      : `<div class="muted">Aún no hay días suficientes en este periodo para sacar conclusiones fiables. Prueba con «Todo» o vuelve dentro de unos días.</div>`)}
+
+    ${card("c6", "Semana a semana", C.orange, `<div class="tablewrap"><table class="tbl"><thead><tr><th>Semana</th><th>Km</th><th>Sueño</th><th>VFC</th><th>Pasos</th><th>Comido</th><th>Gastado</th><th>Peso</th></tr></thead><tbody>
+      ${wk.map((w) => `<tr><td>${esc(dayName(parseYmd(w.mon), { day: "numeric", month: "short" }))}</td><td>${fmt(w.km, 1)}</td><td>${w.sueno ? hm(w.sueno) : "—"}</td><td>${fmt(w.vfc)}</td><td>${fmt(w.pasos)}</td><td>${fmt(w.kin)}</td><td>${fmt(w.kout)}</td><td>${fmt(w.peso, 1)}</td></tr>`).join("")}
+      </tbody></table></div>`, `<button class="linkbtn" id="csv">Descargar CSV</button> <button class="linkbtn" id="print">Imprimir</button>`)}
+  </div>`;
+}
+
+function afterHistoria() {
+  if (!S.hist) return;
+  const rows = histSeries(S.histRange);
+  const ms = S.histMetrics.slice(0, 2), axes = [...new Set(ms.map((k) => HMET[k].axis))];
+  chart("chHist", { type: "line", data: { labels: rows.map((r) => parseYmd(r.date).toLocaleDateString("es-ES", { day: "numeric", month: "short" })),
+    datasets: ms.map((k) => { const m = HMET[k], bars = ["km", "carga", "pasos", "kin", "kout"].includes(k);
+      return { type: bars && ms.length === 1 ? "bar" : "line", label: m.label + (m.unit ? ` (${m.unit})` : ""), data: rows.map((r) => r[k] ?? null), borderColor: m.color, backgroundColor: m.color + (bars ? "88" : "22"),
+        yAxisID: "y" + axes.indexOf(m.axis), spanGaps: true, tension: .3, pointRadius: rows.length > 60 ? 0 : 3, borderWidth: 2, borderRadius: 4, fill: false }; }) },
+    options: { interaction: { mode: "index", intersect: false }, scales: { x: { grid: { display: false }, ticks: { maxTicksLimit: 10 } },
+      y0: { position: "left", grace: "5%" }, ...(axes.length > 1 ? { y1: { position: "right", grid: { display: false }, grace: "5%" } } : {}) } } });
+  document.querySelectorAll("[data-range]").forEach((b) => b.onclick = () => { S.histRange = Number(b.dataset.range); store.set("halo.histRange", S.histRange); render(); });
+  document.querySelectorAll("[data-metric]").forEach((b) => b.onclick = () => {
+    const k = b.dataset.metric, on = S.histMetrics.includes(k);
+    S.histMetrics = on ? S.histMetrics.filter((x) => x !== k) : [...S.histMetrics, k].slice(-2);
+    if (!S.histMetrics.length) S.histMetrics = [k];
+    store.set("halo.histMetrics", S.histMetrics.join(",")); render(); });
+  $("#csv").onclick = () => {
+    const keys = Object.keys(HMET), all = histSeries(0);
+    const csv = ["fecha;" + keys.map((k) => HMET[k].label).join(";"), ...all.map((r) => r.date + ";" + keys.map((k) => r[k] == null ? "" : String(Math.round(r[k] * 100) / 100).replace(".", ",")).join(";"))].join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" })); a.download = `halo-historial-${today()}.csv`; a.click();
+    toast("CSV descargado: se abre en Excel o Numbers");
+  };
+  $("#print").onclick = () => window.print();
+}
+
+// ---------- Comparar dos carreras ----------
+async function openCompare() {
+  const ids = S.compare.slice(0, 2);
+  S.comparing = true; render();
+  await Promise.all(ids.map(async (id) => {
+    if (typeof S.runCache[id] === "object") return;
+    try { S.runCache[id] = await gh(`carreras/${id}.json`, { raw: true }); } catch (e) { S.runCache[id] = e.status === 404 ? "missing" : "error"; }
+  }));
+  if (S.comparing) render();
+}
+function viewCompare() {
+  const runs = S.compare.slice(0, 2).map((id) => ({ id, sum: runsList().find((r) => String(r.id) === id) || {}, det: typeof S.runCache[id] === "object" ? S.runCache[id] : null }));
+  const cols = [C.cyan, C.orange];
+  const name = (r) => `${esc(cleanName(r.sum.nombre || (r.det || {}).nombre || "Carrera"))} · ${r.sum.inicio ? esc(dayName(new Date(r.sum.inicio), { day: "numeric", month: "short" })) : ""}`;
+  const row = (label, f, better) => { const v = runs.map((r) => f({ ...r.sum, ...(r.det || {}) }));
+    return `<tr><td>${label}</td>${v.map((x, i) => `<td style="color:${cols[i]}">${x.text}</td>`).join("")}<td class="faint">${better && v[0].n != null && v[1].n != null ? better(v[1].n - v[0].n) : ""}</td></tr>`; };
+  const p = (s) => ({ n: s, text: s ? paceStr(s) + " /km" : "—" });
+  return `<div class="grid">
+    <div class="c12 row between"><button class="btn ghost small" id="cmpBack">‹ Volver a carreras</button><span class="faint">${runs.some((r) => !r.det) ? "Cargando detalles…" : ""}</span></div>
+    ${card("c12", "Comparación", C.cyan, `<div class="tablewrap"><table class="tbl"><thead><tr><th></th>${runs.map((r, i) => `<th style="color:${cols[i]}">${name(r)}</th>`).join("")}<th>Diferencia</th></tr></thead><tbody>
+      ${row("Distancia", (r) => ({ n: r.km, text: fmt(r.km, 2) + " km" }), (d) => `${d > 0 ? "+" : ""}${fmt(d, 2)} km`)}
+      ${row("Duración", (r) => ({ n: r.duracion_s || (r.duracion_min || 0) * 60, text: durStr(r.duracion_s || (r.duracion_min || 0) * 60) }))}
+      ${row("Ritmo medio", (r) => p(paceSec(r.ritmo_min_km || r.ritmo_medio)), (d) => d ? `${d < 0 ? "−" : "+"}${Math.abs(Math.round(d))}″/km ${d < 0 ? "más rápido" : "más lento"}` : "igual")}
+      ${row("FC media", (r) => ({ n: r.fc_media, text: fmt(r.fc_media) + " ppm" }), (d) => `${d > 0 ? "+" : ""}${fmt(d)} ppm`)}
+      ${row("Tiempo en Z2", (r) => ({ n: r.pct_z2, text: r.pct_z2 != null ? fmt(r.pct_z2) + " %" : "—" }), (d) => `${d > 0 ? "+" : ""}${fmt(d)} puntos`)}
+      ${row("Desnivel", (r) => ({ n: r.desnivel_m, text: fmt(r.desnivel_m) + " m" }))}
+      ${row("Cadencia", (r) => ({ n: r.cadencia, text: fmt(r.cadencia) + " ppm" }))}
+      ${row("Efecto aeróbico", (r) => ({ n: r.efecto_aerobico, text: fmt(r.efecto_aerobico, 1) }))}
+      ${row("Ritmo a 150 ppm", (r) => { const s = paceSec(r.ritmo_min_km || r.ritmo_medio); return p(s && r.fc_media ? s * r.fc_media / 150 : null); }, (d) => d ? `${d < 0 ? "−" : "+"}${Math.abs(Math.round(d))}″/km ${d < 0 ? "más eficiente" : "menos eficiente"}` : "igual")}
+      </tbody></table></div><div class="faint" style="margin-top:8px">«Ritmo a 150 ppm» lleva las dos carreras al mismo pulso: si baja, estás más en forma aunque hayas ido igual de rápido.</div>`)}
+    ${card("c6", "Ritmo por kilómetro", C.cyan, `<div class="chart"><canvas id="cmpPace"></canvas></div>`)}
+    ${card("c6", "Pulso por kilómetro", C.red, `<div class="chart"><canvas id="cmpHr"></canvas></div>`)}
+  </div>`;
+}
+function afterCompare() {
+  $("#cmpBack").onclick = () => { S.comparing = false; S.compare = []; render(); };
+  const runs = S.compare.slice(0, 2).map((id) => S.runCache[id]).filter((x) => typeof x === "object");
+  if (runs.length < 2) return;
+  const n = Math.max(...runs.map((r) => (r.parciales || []).length));
+  const labels = [...Array(n)].map((_, i) => `km ${i + 1}`), cols = [C.cyan, C.orange];
+  const ds = (key) => runs.map((r, i) => ({ label: `${cleanName(r.nombre || "")} ${r.inicio ? new Date(r.inicio).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : ""}`,
+    data: (r.parciales || []).map((p) => p[key] || null), borderColor: cols[i], backgroundColor: cols[i] + "33", tension: .3, pointRadius: 3, spanGaps: true }));
+  chart("cmpPace", { type: "line", data: { labels, datasets: ds("ritmo_s") }, options: { scales: { y: { reverse: true, ticks: { stepSize: 30, callback: (v) => paceStr(v) } } },
+    plugins: { tooltip: { callbacks: { label: (c) => `${c.dataset.label}: ${paceStr(c.parsed.y)} /km` } } } } });
+  chart("cmpHr", { type: "line", data: { labels, datasets: ds("fc") } });
+}
 
 function render() {
   charts.splice(0).forEach((c) => c.destroy());
@@ -1245,7 +1472,7 @@ function render() {
       ${age > 360 ? `<div class="card" style="--accent:${C.yellow};margin-bottom:16px;padding:12px 16px"><span style="color:${C.yellow}">Abre Halo en el iPhone para traer los datos nuevos de Garmin.</span></div>` : ""}
       ${body}</main>
     <nav class="tabbar">${TABS.filter(([id]) => id !== "ajustes").map(([id, label]) => `<button data-tab="${id}" class="${S.tab === id ? "on" : ""}">${I[id]}<span>${label}</span></button>`).join("")}</nav></div>`;
-  document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; S.runId = null; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); });
+  document.querySelectorAll("[data-tab]").forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; S.runId = null; S.comparing = false; S.selectMode = false; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); });
   document.querySelectorAll("[data-go]").forEach((b) => b.onclick = () => { S.tab = b.dataset.go; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); });
   document.querySelectorAll("[data-htog]").forEach((b) => b.onclick = () => toggleHabit(b.dataset.htog, b));
   document.querySelectorAll("[data-rest]").forEach((b) => b.onclick = () => toggleRest(b.dataset.rest, b));
@@ -1262,6 +1489,18 @@ function render() {
 chartDefaults();
 render();
 load().then(() => { const mh = location.hash.match(/^#carrera\/(\d+)/); if (mh) openRun(mh[1]); });
+// Atajos de teclado (en el ordenador): 1-9 pestañas, R actualizar, P pesarme, ? ayuda.
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || document.querySelector(".modal")) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "")) return;
+  const n = Number(e.key);
+  if (n >= 1 && n <= TABS.length) { S.tab = TABS[n - 1][0]; S.runId = null; S.comparing = false; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); return; }
+  if (e.key === "r") { const b = $("#refresh"); b && b.click(); }
+  else if (e.key === "p") openWeight();
+  else if (e.key === "?") sheet(`<h3>Atajos de teclado</h3><div class="stack">${TABS.map(([, l], i) => `<div class="row between"><span>${esc(l)}</span><kbd>${i + 1}</kbd></div>`).join("")}
+    <div class="row between"><span>Actualizar datos</span><kbd>R</kbd></div><div class="row between"><span>Apuntar pesada</span><kbd>P</kbd></div></div>
+    <button class="btn" style="margin-top:14px;width:100%" data-close>Cerrar</button>`);
+});
 // Se actualiza sola cada 5 minutos y al volver a la pestaña.
 setInterval(() => S.token && load(true), 5 * 60000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && S.token && (!S.loadedAt || Date.now() - S.loadedAt > 60000)) load(true); });

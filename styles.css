@@ -332,3 +332,28 @@ label.grow { flex: 1; min-width: 120px; display: flex; flex-direction: column; g
   .runmap { height: 260px; }
   .sp { grid-template-columns: 34px 56px 1fr 44px 40px; gap: 8px; }
 }
+
+/* Tendencias, comparación y tablas */
+.mchips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.chipbtn { border: 1px solid color-mix(in srgb, var(--c) 45%, transparent); background: transparent; color: var(--text, #f2f5fb); padding: 6px 12px; border-radius: 999px; font: inherit; font-size: 13px; cursor: pointer; }
+.chipbtn.on { background: color-mix(in srgb, var(--c) 22%, transparent); border-color: var(--c); color: var(--c); font-weight: 600; }
+.chart.tall { height: 340px; }
+.tablewrap { overflow-x: auto; }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tbl th { text-align: left; font-weight: 600; color: var(--dim, rgba(242,245,251,.58)); padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,.08); white-space: nowrap; }
+.tbl td { padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,.05); white-space: nowrap; }
+.tbl tr:hover td { background: rgba(255,255,255,.03); }
+.runrow.sel { outline: 2px solid #36d6f0; outline-offset: -2px; }
+kbd { background: rgba(255,255,255,.1); border-radius: 6px; padding: 2px 8px; font-family: inherit; font-size: 12px; }
+@media print {
+  .side, .tabbar, .sync, .quick, .btn, .linkbtn, .mchips { display: none !important; }
+  .app { display: block; }
+  body, .card { background: #fff !important; color: #000 !important; }
+  .card { break-inside: avoid; border: 1px solid #ccc; box-shadow: none; }
+  .tbl th, .tbl td, .faint, .muted, .label { color: #000 !important; }
+}
+@media (max-width: 760px) {
+  .mchips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+  .mchips .chipbtn { flex: 0 0 auto; }
+  .chart.tall { height: 260px; }
+}
