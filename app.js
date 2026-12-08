@@ -36,7 +36,25 @@ const store = {
   set(k, v) { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} },
 };
 
-const C = { orange: "#ff6a2b", green: "#40db80", yellow: "#ffc733", red: "#ff5454", cyan: "#36d6f0", blue: "#4073ff", purple: "#9e80ff", dim: "rgba(242,245,251,.58)", line: "rgba(255,255,255,.07)" };
+// ---------- Tema (claro / oscuro / automático) ----------
+const PALETTES = {
+  dark: { orange: "#ff6a2b", green: "#40db80", yellow: "#ffc733", red: "#ff5454", cyan: "#36d6f0", blue: "#4073ff", purple: "#9e80ff", text: "#f2f5fb", dim: "rgba(242,245,251,.58)", line: "rgba(255,255,255,.07)", zone1: "#7f8aa3", tooltip: "#18233c", bg: "#090f1d", tiles: "dark_all" },
+  light: { orange: "#e8580f", green: "#17944c", yellow: "#b77a00", red: "#dc2f2f", cyan: "#0a8aa6", blue: "#2f5ce0", purple: "#6d4ae0", text: "#111827", dim: "rgba(17,24,39,.62)", line: "rgba(15,23,42,.09)", zone1: "#8a94a8", tooltip: "#1f2937", bg: "#f3f5fa", tiles: "light_all" },
+};
+const C = { ...PALETTES.dark };
+const darkMQ = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+const themePref = () => { const t = store.get("halo.theme"); return t === "light" || t === "dark" ? t : "auto"; };
+const themeNow = () => { const p = themePref(); return p !== "auto" ? p : darkMQ && !darkMQ.matches ? "light" : "dark"; };
+function applyTheme(rerender) {
+  const t = themeNow();
+  document.documentElement.dataset.theme = t;
+  Object.assign(C, PALETTES[t]);
+  if (typeof ZC !== "undefined") ZC.splice(0, ZC.length, C.zone1, C.green, C.yellow, C.orange, C.red);
+  const meta = document.querySelector('meta[name="theme-color"]'); if (meta) meta.content = C.bg;
+  chartDefaults();
+  if (rerender) render();
+}
+function setTheme(p) { store.set("halo.theme", p === "auto" ? null : p); applyTheme(true); }
 const shiftColor = (abbr, i = 0) => ({ M: C.yellow, MA: "#ffb020", T: C.blue, TA: "#5b8bff", N: C.purple, L: C.green, V: C.cyan, F: C.orange, FU: C.red }[abbr] || [C.yellow, C.orange, C.blue, C.green, C.purple, C.red, C.cyan, "#8c8c8c"][i % 8]);
 
 const ES = {
@@ -190,13 +208,13 @@ function gauge(value, max, color, label, sub) {
   const r = 70, c = 2 * Math.PI * r, arc = 0.75, frac = Math.max(0, Math.min(1, (value || 0) / max));
   return `<div class="gauge"><svg viewBox="0 0 168 168">
     <defs><linearGradient id="g${label}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${color}" stop-opacity=".55"/><stop offset="1" stop-color="${color}"/></linearGradient></defs>
-    <circle cx="84" cy="84" r="${r}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="13" stroke-linecap="round" stroke-dasharray="${c * arc} ${c}" transform="rotate(135 84 84)"/>
+    <circle cx="84" cy="84" r="${r}" fill="none" stroke="${C.line}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${c * arc} ${c}" transform="rotate(135 84 84)"/>
     <circle cx="84" cy="84" r="${r}" fill="none" stroke="url(#g${label})" stroke-width="13" stroke-linecap="round" stroke-dasharray="${c * arc * frac} ${c}" transform="rotate(135 84 84)" style="transition:stroke-dasharray .8s"/>
   </svg><div class="center"><div class="num">${value == null ? "—" : fmt(value)}</div><div class="label" style="color:${color}">${esc(sub || "")}</div></div></div>`;
 }
 const ring = (frac, color, size = 64, stroke = 8, inner = "") => {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac));
-  return `<div style="position:relative;width:${size}px;height:${size}px;flex:none"><svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="rgba(255,255,255,.07)" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg><div style="position:absolute;inset:0;display:grid;place-items:center;font-size:12px;font-weight:800">${inner}</div></div>`;
+  return `<div style="position:relative;width:${size}px;height:${size}px;flex:none"><svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${C.line}" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg><div style="position:absolute;inset:0;display:grid;place-items:center;font-size:12px;font-weight:800">${inner}</div></div>`;
 };
 const bar = (frac, color) => `<div class="bar"><i style="width:${Math.max(0, Math.min(1, frac)) * 100}%;--c:${color}"></i></div>`;
 const card = (cls, title, accent, body, right = "") => `<section class="card ${cls}" style="--accent:${accent}"><h3>${esc(title)}${right ? `<span class="right">${right}</span>` : ""}</h3>${body}</section>`;
@@ -222,12 +240,14 @@ function chartDefaults() {
   Chart.defaults.font.family = '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif';
   Chart.defaults.plugins.legend.labels.boxWidth = 10; Chart.defaults.plugins.legend.labels.boxHeight = 10;
   Chart.defaults.plugins.legend.labels.usePointStyle = true;
-  Chart.defaults.plugins.tooltip.backgroundColor = "#18233c"; Chart.defaults.plugins.tooltip.padding = 10;
+  Chart.defaults.plugins.tooltip.backgroundColor = C.tooltip; Chart.defaults.plugins.tooltip.padding = 10;
   Chart.defaults.plugins.tooltip.cornerRadius = 10; Chart.defaults.maintainAspectRatio = false;
 }
 
 // ---------- Iconos ----------
 const I = {
+  sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>',
   hoy: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 12l5-5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
   sueno: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/></svg>',
   carrera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="14" cy="4" r="2"/><path d="M6 20l4-6 3 2 1 5M10 14l1-5 4 2 3 1M11 9l-3 2-2 3"/></svg>',
@@ -655,7 +675,7 @@ function afterSettingsCards() {
 }
 
 // ---------- Detalle de una carrera ----------
-const ZC = ["#7f8aa3", C.green, C.yellow, C.orange, C.red];
+var ZC = [C.zone1, C.green, C.yellow, C.orange, C.red];
 const zoneOf = (hr) => hr == null ? null : hr < 142 ? 1 : hr <= 156 ? 2 : hr <= 166 ? 3 : hr <= 176 ? 4 : 5;
 const durStr = (s) => { s = Math.round(s || 0); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${pad(m)}:${pad(x)}` : `${m}:${pad(x)}`; };
 S.runCache = S.runCache || {};
@@ -708,7 +728,7 @@ function viewRun() {
         ${z2 != null ? `<div class="pill" style="color:${z2 >= 50 ? C.green : C.yellow};font-size:14px;padding:8px 12px">${z2} % en Z2${over ? ` · ${over} % por encima` : ""}</div>` : ""}
       </div>
       <div class="tiles runstats" style="margin-top:16px">
-        ${tile("Distancia", fmt(r.km, 2), "km", C.cyan)}${tile("Tiempo", durStr(durS), "", "#fff")}${tile("Ritmo medio", esc(r.ritmo_medio || r.ritmo_min_km || "—"), "/km", C.cyan, r.ritmo_max && !cinta ? `máx. ${esc(r.ritmo_max)}/km` : cinta ? "en cinta" : "")}
+        ${tile("Distancia", fmt(r.km, 2), "km", C.cyan)}${tile("Tiempo", durStr(durS), "", C.text)}${tile("Ritmo medio", esc(r.ritmo_medio || r.ritmo_min_km || "—"), "/km", C.cyan, r.ritmo_max && !cinta ? `máx. ${esc(r.ritmo_max)}/km` : cinta ? "en cinta" : "")}
         ${tile("Pulso medio", fmt(r.fc_media), "ppm", ZC[(zoneOf(r.fc_media) || 1) - 1], r.fc_max ? `máx. ${fmt(r.fc_max)}` : "")}${tile("Desnivel", r.desnivel_m != null ? "+" + fmt(r.desnivel_m) : "—", r.desnivel_m != null ? "m" : "", C.yellow, r.desnivel_bajada_m != null ? `−${fmt(r.desnivel_bajada_m)} m` : "")}
         ${tile("Cadencia", fmt(r.cadencia), "ppm", C.purple, r.zancada_cm ? `zancada ${fmt(r.zancada_cm)} cm` : "")}${tile("Efecto aeróbico", fmt(r.efecto_aerobico, 1), "", C.green, r.efecto_anaerobico ? `anaeróbico ${fmt(r.efecto_anaerobico, 1)}` : "")}${tile("Calorías", fmt(r.kcal), "kcal", C.orange, r.carga || r.carga_garmin ? `carga ${fmt(r.carga || r.carga_garmin)}` : "")}
       </div>
@@ -757,7 +777,7 @@ function afterRun() {
     loadLeaflet().then((Lf) => {
       if (!document.body.contains(mapEl)) return;
       const map = Lf.map(mapEl, { zoomControl: true, attributionControl: true, scrollWheelZoom: false });
-      Lf.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", { maxZoom: 19, attribution: "© OpenStreetMap · © CARTO" }).addTo(map);
+      Lf.tileLayer("https://{s}.basemaps.cartocdn.com/${C.tiles}/{z}/{x}/{y}{r}.png", { maxZoom: 19, attribution: "© OpenStreetMap · © CARTO" }).addTo(map);
       const line = Lf.polyline(track, { color: C.cyan, weight: 5, opacity: .95 }).addTo(map);
       Lf.circleMarker(track[0], { radius: 7, color: "#fff", weight: 2, fillColor: C.green, fillOpacity: 1 }).addTo(map).bindTooltip("Salida");
       Lf.circleMarker(track[track.length - 1], { radius: 7, color: "#fff", weight: 2, fillColor: C.red, fillOpacity: 1 }).addTo(map).bindTooltip("Llegada");
@@ -890,7 +910,7 @@ function viewSueno() {
     ${card("c6", "VFC (variabilidad cardiaca)", C.green, `<div class="row" style="gap:18px"><div><div class="num big" style="color:${v.estado === "BALANCED" ? C.green : C.red}">${fmt(v.anoche_ms)}<span class="unit">ms</span></div><div class="label">anoche · media 7 días ${fmt(v.media_7d_ms)} ms</div></div>
       <div style="flex:1"><div class="label">Tu rango normal: ${fmt(v.rango_bajo)}–${fmt(v.rango_alto)} ms</div>
       <div style="position:relative;height:14px;margin-top:8px;border-radius:99px;background:linear-gradient(90deg,${C.red}55,${C.green}55 30%,${C.green}55 70%,${C.yellow}55)">
-      ${v.anoche_ms && v.rango_bajo ? `<div style="position:absolute;top:-3px;width:4px;height:20px;border-radius:3px;background:#fff;left:${Math.max(0, Math.min(100, ((v.anoche_ms - (v.rango_bajo - 25)) / ((v.rango_alto + 15) - (v.rango_bajo - 25))) * 100))}%"></div>` : ""}</div>
+      ${v.anoche_ms && v.rango_bajo ? `<div style="position:absolute;top:-3px;width:4px;height:20px;border-radius:3px;background:${C.text};left:${Math.max(0, Math.min(100, ((v.anoche_ms - (v.rango_bajo - 25)) / ((v.rango_alto + 15) - (v.rango_bajo - 25))) * 100))}%"></div>` : ""}</div>
       <div class="faint" style="margin-top:8px">${esc(ES.hrv[v.estado] || "")}: ${v.estado === "BALANCED" ? "tu sistema nervioso está recuperado." : "prioriza dormir bien y entrenos suaves hasta que vuelva a tu rango."}</div></div></div>`)}
     ${bedtimeCard()}
     ${card("c6", "Horarios", C.blue, `<div class="list">${nights.slice().reverse().map((x) => `<div class="item"><div class="grow"><div class="t">${dayName(parseYmd(x.noche), { weekday: "short", day: "numeric" })}</div><div class="faint">${esc(x.inicio)} → ${esc(x.fin)}${x.siesta_min ? ` · siesta ${x.siesta_min}′` : ""}</div></div><b>${hm(x.horas)}</b><span class="pill" style="color:${x.puntuacion >= 80 ? C.green : x.puntuacion >= 60 ? C.yellow : C.red}">${fmt(x.puntuacion)}</span></div>`).join("")}</div>`)}
@@ -1201,6 +1221,8 @@ function viewAjustes() {
       <div class="muted">Última sincronización de la app: ${g ? dayName(g, { weekday: "long", day: "numeric", month: "long" }) + ", " + g.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "—"} · Halo ${esc(L().version || "")}</div>
       <div class="muted">${pend ? `${pend} cosa${pend > 1 ? "s" : ""} apuntada${pend > 1 ? "s" : ""} aquí, esperando a que abras Halo.` : "No hay nada pendiente de enviar a la app."}</div>
       <div class="row" style="gap:10px;margin-top:6px"><button class="btn ghost" id="reload">Actualizar ahora</button><button class="btn ghost" id="logout">Quitar la clave de este navegador</button></div></div>`)}
+    ${card("c6", "Apariencia", C.purple, `<div class="stack"><div class="seg" id="themeSeg">${[["auto", "Automático"], ["light", "Claro"], ["dark", "Oscuro"]].map(([k, l]) => `<button data-theme-pick="${k}" class="${themePref() === k ? "on" : ""}">${l}</button>`).join("")}</div>
+      <div class="muted">${themePref() === "auto" ? "Sigue el modo de tu ordenador o móvil (ahora está en " + (themeNow() === "light" ? "claro" : "oscuro") + ")." : "Se queda fijo en este navegador. También puedes cambiarlo con el botón de arriba o la tecla T."}</div></div>`)}
     ${goalsCard()}
     ${widgetCard()}
     ${card("c6", "Cómo funciona", C.orange, `<div class="stack muted">
@@ -1214,6 +1236,7 @@ function viewAjustes() {
 }
 function afterAjustes() {
   afterSettingsCards();
+  document.querySelectorAll("[data-theme-pick]").forEach((b) => b.onclick = () => setTheme(b.dataset.themePick));
   const r = $("#reload"); if (r) r.onclick = () => load();
   const lo = $("#logout"); if (lo) lo.onclick = () => { if (confirm("¿Quitar la clave de este navegador?")) { store.set("halo.token", null); S.token = null; S.latest = null; render(); } };
 }
@@ -1239,18 +1262,18 @@ S.histMetrics = (store.get("halo.histMetrics") || "peso,vfc").split(",").filter(
 S.compare = []; S.comparing = false;
 
 const HMET = {
-  peso: { label: "Peso", unit: "kg", color: C.orange, dec: 1, axis: "kg" },
-  sueno: { label: "Sueño", unit: "h", color: C.purple, dec: 1, axis: "h" },
+  peso: { label: "Peso", unit: "kg", get color() { return C.orange; }, dec: 1, axis: "kg" },
+  sueno: { label: "Sueño", unit: "h", get color() { return C.purple; }, dec: 1, axis: "h" },
   nota: { label: "Nota de sueño", unit: "", color: "#c3a8ff", dec: 0, axis: "pts" },
-  vfc: { label: "VFC", unit: "ms", color: C.green, dec: 0, axis: "ms" },
-  fcr: { label: "FC en reposo", unit: "ppm", color: C.red, dec: 0, axis: "ppm" },
-  recup: { label: "Recuperación", unit: "", color: C.yellow, dec: 0, axis: "pts" },
-  bb: { label: "Body Battery al despertar", unit: "", color: C.cyan, dec: 0, axis: "pts" },
+  vfc: { label: "VFC", unit: "ms", get color() { return C.green; }, dec: 0, axis: "ms" },
+  fcr: { label: "FC en reposo", unit: "ppm", get color() { return C.red; }, dec: 0, axis: "ppm" },
+  recup: { label: "Recuperación", unit: "", get color() { return C.yellow; }, dec: 0, axis: "pts" },
+  bb: { label: "Body Battery al despertar", unit: "", get color() { return C.cyan; }, dec: 0, axis: "pts" },
   pasos: { label: "Pasos", unit: "", color: "#ffb020", dec: 0, axis: "pasos" },
-  kin: { label: "Kcal comidas", unit: "kcal", color: C.green, dec: 0, axis: "kcal" },
-  kout: { label: "Kcal gastadas", unit: "kcal", color: C.orange, dec: 0, axis: "kcal" },
-  prot: { label: "Proteína", unit: "g", color: C.cyan, dec: 0, axis: "g" },
-  km: { label: "Km corridos", unit: "km", color: C.blue, dec: 1, axis: "km" },
+  kin: { label: "Kcal comidas", unit: "kcal", get color() { return C.green; }, dec: 0, axis: "kcal" },
+  kout: { label: "Kcal gastadas", unit: "kcal", get color() { return C.orange; }, dec: 0, axis: "kcal" },
+  prot: { label: "Proteína", unit: "g", get color() { return C.cyan; }, dec: 0, axis: "g" },
+  km: { label: "Km corridos", unit: "km", get color() { return C.blue; }, dec: 1, axis: "km" },
   carga: { label: "Carga de entreno", unit: "", color: "#ff8a5b", dec: 0, axis: "carga" },
   estres: { label: "Estrés medio", unit: "", color: "#8c8c8c", dec: 0, axis: "pts" },
 };
@@ -1708,7 +1731,7 @@ function render() {
       <div class="foot">Conectado con tu app Halo</div></aside>
     <main class="main"><div class="top"><div><div class="kicker">${esc(dayName(new Date()))}</div><h1>${esc(title)}</h1></div>
       <div class="sync">${S.loading ? "Actualizando…" : g ? `<span class="dot ${age > 360 ? "stale" : age > 30 ? "old" : ""}"></span>Datos de Halo ${age < 2 ? "ahora mismo" : age < 60 ? `hace ${Math.round(age)} min` : age < 1440 ? `hace ${Math.round(age / 60)} h` : `del ${g.toLocaleDateString("es-ES")}`}` : ""}
-      <button class="btn ghost small" id="refresh" title="Actualizar">↻</button><button class="btn ghost small gear" data-tab="ajustes" title="Ajustes">${I.ajustes}</button></div></div>
+      <button class="btn ghost small" id="refresh" title="Actualizar">↻</button><button class="btn ghost small themebtn" id="themeBtn" title="${themeNow() === "light" ? "Pasar a modo oscuro" : "Pasar a modo claro"} (T)">${themeNow() === "light" ? I.moon : I.sun}</button><button class="btn ghost small gear" data-tab="ajustes" title="Ajustes">${I.ajustes}</button></div></div>
       ${age > 360 ? `<div class="card" style="--accent:${C.yellow};margin-bottom:16px;padding:12px 16px"><span style="color:${C.yellow}">Abre Halo en el iPhone para traer los datos nuevos de Garmin.</span></div>` : ""}
       ${body}</main>
     <nav class="tabbar">${TABS.filter(([id]) => id !== "ajustes").map(([id, label]) => `<button data-tab="${id}" class="${S.tab === id ? "on" : ""}">${I[id]}<span>${label}</span></button>`).join("")}</nav></div>`;
@@ -1717,6 +1740,7 @@ function render() {
   document.querySelectorAll("[data-htog]").forEach((b) => b.onclick = () => toggleHabit(b.dataset.htog, b));
   document.querySelectorAll("[data-rest]").forEach((b) => b.onclick = () => toggleRest(b.dataset.rest, b));
   const qw = $("#qaWeight"); if (qw) qw.onclick = openWeight;
+  const tb = $("#themeBtn"); if (tb) tb.onclick = () => setTheme(themeNow() === "light" ? "dark" : "light");
   const rf = $("#refresh"); if (rf) rf.onclick = async () => {
     await load();
     const g = generated(), age = g ? (Date.now() - g) / 60000 : null;
@@ -1726,7 +1750,8 @@ function render() {
   if (S.latest) VIEWS[S.tab][1]();
 }
 
-chartDefaults();
+applyTheme(false);
+if (darkMQ) darkMQ.addEventListener("change", () => { if (themePref() === "auto") applyTheme(true); });
 render();
 load().then(() => { const mh = location.hash.match(/^#carrera\/(\d+)/); if (mh) openRun(mh[1]); });
 // Atajos de teclado (en el ordenador): 1-9 pestañas, R actualizar, P pesarme, ? ayuda.
@@ -1737,8 +1762,9 @@ document.addEventListener("keydown", (e) => {
   if (n >= 1 && n <= TABS.length) { S.tab = TABS[n - 1][0]; S.runId = null; S.comparing = false; store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 }); return; }
   if (e.key === "r") { const b = $("#refresh"); b && b.click(); }
   else if (e.key === "p") openWeight();
+  else if (e.key === "t") setTheme(themeNow() === "light" ? "dark" : "light");
   else if (e.key === "?") sheet(`<h3>Atajos de teclado</h3><div class="stack">${TABS.map(([, l], i) => `<div class="row between"><span>${esc(l)}</span><kbd>${i + 1}</kbd></div>`).join("")}
-    <div class="row between"><span>Actualizar datos</span><kbd>R</kbd></div><div class="row between"><span>Apuntar pesada</span><kbd>P</kbd></div></div>
+    <div class="row between"><span>Actualizar datos</span><kbd>R</kbd></div><div class="row between"><span>Apuntar pesada</span><kbd>P</kbd></div><div class="row between"><span>Modo claro / oscuro</span><kbd>T</kbd></div></div>
     <button class="btn" style="margin-top:14px;width:100%" data-close>Cerrar</button>`);
 });
 // Se actualiza sola cada 5 minutos y al volver a la pestaña.
