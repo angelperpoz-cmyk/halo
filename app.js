@@ -1099,15 +1099,31 @@ function openFitnessAge() {
     ${age == null ? emptyState(GI.age, "Garmin aún no da tu edad física", "Necesita tu VO2 máx: sale tras unas cuantas carreras con el Fénix al aire libre.", C.green) : `
     <div class="row wrap" style="gap:26px;margin:16px 0 6px;align-items:flex-end">
       <div><div class="label">Tu edad física</div><div class="num big" style="color:${C.green}">${fmt(age, age % 1 ? 1 : 0)}<span class="unit">años</span></div></div>
+      ${h.edad_real ? `<div><div class="label">Tu edad</div><div class="num mid">${fmt(h.edad_real)}<span class="unit">años</span></div></div>` : ""}
       ${best != null && best < age - 0.1 ? `<div><div class="label">Alcanzable</div><div class="num mid" style="color:${C.cyan}">${fmt(best, 1)}<span class="unit">años</span></div></div>` : ""}</div>
+    ${(h.edad_fisica_historial || []).length >= 2 ? `<div class="chart short" style="margin:8px 0"><canvas id="ageChart"></canvas></div>` : ""}
     <div class="faint">La calcula Garmin con tu VO2 máx, tu FC en reposo, tu peso y los minutos intensos de cada semana. Es una tendencia, no un diagnóstico.</div>
     ${secLabel("Qué la mueve")}
-    <div class="list">
+    <div class="list">${(h.edad_fisica_factores || []).length ? h.edad_fisica_factores.map((x) => {
+      const dec = /bmi|bodyFat|vigorousDaysAvg/.test(x.clave) ? 1 : 0, ok = x.en_objetivo !== false, c = ok ? C.green : C.yellow;
+      const icon = { vigorousDaysAvg: GI.cal, vigorousMinutesAvg: GI.load, rhr: GI.heart, bmi: GI.weight, bodyFat: GI.weight }[x.clave] || GI.check;
+      const unit = x.unidad || "";
+      let hint = x.objetivo == null ? (ok ? "Bien." : "") : ok ? `En tu objetivo (${fmt(x.objetivo, dec)}). Mantenlo.` : `Objetivo ${fmt(x.objetivo, dec)} ${unit}.`;
+      if (!ok && x.clave === "bmi" && x.valor > 0 && kg) hint = `Objetivo ${fmt(x.objetivo, 1)}: unos ${fmt(kg * x.objetivo / x.valor, 1)} kg. Cada kilo que bajas te acerca a la edad alcanzable.`;
+      else if (!ok && /vigorous/.test(x.clave)) hint += " La calidad del jueves y los últimos km de los rodajes en Z3 suman aquí.";
+      else if (!ok && x.clave === "rhr") hint += " Baja con rodajes en Z2 constantes y buen sueño.";
+      return row(icon, c, x.factor, x.valor == null ? "—" : fmt(x.valor, dec), unit, hint); }).join("") : `
       ${row(GI.heart, C.red, "FC en reposo", fmt(h.fc_reposo), "ppm", "Baja con rodajes en Z2 constantes y buen sueño.")}
       ${row(GI.lungs, C.purple, "VO2 máx", fmt(d.vo2max, 1), "", "Sube con la calidad del jueves y con más kilómetros suaves.")}
       ${row(GI.weight, kg && goalKg && kg <= goalKg ? C.green : C.yellow, "Peso (tendencia)", fmt(kg, 1), "kg", goalKg ? `Objetivo ${goalKg} kg: cada kilo que bajas te acerca a la edad alcanzable.` : "")}
-      ${row(GI.load, C.orange, "Minutos intensos", "", "", "La calidad del jueves y los últimos km de los rodajes en Z3 suman aquí (objetivo de Garmin: 150 a la semana).")}
-    </div>`}`, null, "wide");
+      <div class="faint" style="padding:8px 0">El detalle de Garmin (minutos intensos, IMC…) llegará cuando actualices Halo a la 2.41.</div>`}
+    </div>`}`, (m) => {
+    const el = m.querySelector("#ageChart"); if (!el || !window.Chart) return;
+    const hh = h.edad_fisica_historial;
+    const c = new Chart(el, { type: "line", data: { labels: hh.map((p) => parseYmd(p.fecha).toLocaleDateString("es-ES", { day: "numeric", month: "short" })), datasets: [{ data: hh.map((p) => p.edad), borderColor: C.green, backgroundColor: C.green + "33", fill: true, tension: .35, pointRadius: 2 }] },
+      options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { ticks: { callback: (v) => fmt(v, 1) } } } } });
+    new MutationObserver((_, o) => { if (!m.isConnected) { c.destroy(); o.disconnect(); } }).observe(document.body, { childList: true });
+  }, "wide");
 }
 
 // --- Resumen de hoy ---
