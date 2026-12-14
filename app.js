@@ -210,14 +210,14 @@ function gauge(value, max, color, label, sub) {
     <defs><linearGradient id="g${label}" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="${color}" stop-opacity=".55"/><stop offset="1" stop-color="${color}"/></linearGradient></defs>
     <circle cx="84" cy="84" r="${r}" fill="none" stroke="${C.line}" stroke-width="13" stroke-linecap="round" stroke-dasharray="${c * arc} ${c}" transform="rotate(135 84 84)"/>
     <circle cx="84" cy="84" r="${r}" fill="none" stroke="url(#g${label})" stroke-width="13" stroke-linecap="round" stroke-dasharray="${c * arc * frac} ${c}" transform="rotate(135 84 84)" style="transition:stroke-dasharray .8s"/>
-  </svg><div class="center"><div class="num">${value == null ? "—" : fmt(value)}</div><div class="label" style="color:${color}">${esc(sub || "")}</div></div></div>`;
+  </svg><div class="center"><div class="num" ${value == null ? "" : `data-count="${value}" data-key="gauge-${label}"`}>${value == null ? "—" : fmt(value)}</div><div class="label" style="color:${color}">${esc(sub || "")}</div></div></div>`;
 }
 const ring = (frac, color, size = 64, stroke = 8, inner = "") => {
   const r = (size - stroke) / 2, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, frac));
   return `<div style="position:relative;width:${size}px;height:${size}px;flex:none"><svg width="${size}" height="${size}"><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${C.line}" stroke-width="${stroke}"/><circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c * f} ${c}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg><div style="position:absolute;inset:0;display:grid;place-items:center;font-size:12px;font-weight:800">${inner}</div></div>`;
 };
 const bar = (frac, color) => `<div class="bar"><i style="width:${Math.max(0, Math.min(1, frac)) * 100}%;--c:${color}"></i></div>`;
-const card = (cls, title, accent, body, right = "") => `<section class="card ${cls}" style="--accent:${accent}"><h3>${esc(title)}${right ? `<span class="right">${right}</span>` : ""}</h3>${body}</section>`;
+const card = (cls, title, accent, body, right = "", icon = "") => `<section class="card ${cls}" style="--accent:${accent}"><h3>${icon ? plate(icon, accent) : ""}${esc(title)}${right ? `<span class="right">${right}</span>` : ""}</h3>${body}</section>`;
 const tile = (label, value, unit, color, sub) => `<div class="tile"><div class="label">${esc(label)}</div><div class="num" style="color:${color}">${value}<span class="unit">${esc(unit || "")}</span></div>${sub ? `<div class="faint" style="margin-top:2px">${esc(sub)}</div>` : ""}</div>`;
 const readinessColor = (v) => v == null ? C.dim : v >= 75 ? C.green : v >= 50 ? C.yellow : v >= 25 ? C.orange : C.red;
 const cleanName = (raw) => {
@@ -387,9 +387,9 @@ async function moveWorkout(x, date, btn) {
 }
 
 // ---------- Hojas (modales) ----------
-function sheet(html, onMount) {
+function sheet(html, onMount, cls = "") {
   const m = document.createElement("div"); m.className = "modal";
-  m.innerHTML = `<div class="sheet">${html}</div>`;
+  m.innerHTML = `<div class="sheet ${cls}">${html}</div>`;
   document.body.appendChild(m);
   const close = () => m.remove();
   m.onclick = (e) => { if (e.target === m) close(); };
@@ -819,13 +819,370 @@ function afterRun() {
 }
 
 // ---------- Vistas ----------
+// ---------- Lo nuevo de Halo 2.37–2.40 en la web ----------
+// Resumen de hoy, «De un vistazo» con mini gráficas y vista ampliada, orden según la hora,
+// edad física, recuperación explicada, «Para ti» y la carga de 7 días con su rango.
+const SVGI = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+const GI = {
+  readiness: SVGI('<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>'),
+  sleep: SVGI('<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z"/>'),
+  battery: SVGI('<rect x="2.5" y="7" width="17" height="10" rx="2.5"/><path d="M22 11v2M6 10.5v3M9.5 10.5v3M13 10.5v3"/>'),
+  steps: SVGI('<path d="M8 3c2 0 3 2 3 5s-1 5-3 5-3-2-3-5 1-5 3-5zM16 9c2 0 3 2 3 5s-1 5-3 5-3-2-3-5 1-5 3-5zM6.5 16.5h3M14.5 21h3"/>'),
+  kcal: SVGI('<path d="M7 3v8a2 2 0 0 0 4 0V3M9 11v10M17 3c-2 1-3 3-3 6s1 4 3 4v8"/>'),
+  protein: SVGI('<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>'),
+  hrv: SVGI('<path d="M2 12h4l2-5 4 10 2-5h8"/>'),
+  week: SVGI('<circle cx="14" cy="4" r="2"/><path d="M6 20l4-6 3 2 1 5M10 14l1-5 4 2 3 1M11 9l-3 2-2 3"/>'),
+  weight: SVGI('<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 10a5 5 0 0 1 8 0M12 10l1.6-2.2"/>'),
+  age: SVGI('<path d="M6 2h12M6 22h12M7 2c0 6 10 6 10 10S7 16 7 22M17 2c0 6-10 6-10 10"/>'),
+  spark: SVGI('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>'),
+  thumb: SVGI('<path d="M7 10v11H3V10zM7 10l4-8a3 3 0 0 1 3 3v4h6a2 2 0 0 1 2 2.3l-1.4 8A2 2 0 0 1 18.6 21H7"/>'),
+  load: SVGI('<path d="M4 20V11M10 20V5M16 20v-6M21 20H3"/>'),
+  rain: SVGI('<path d="M7 15a5 5 0 1 1 1-9.9A6 6 0 0 1 19 9a4 4 0 0 1-1 7.9H7"/><path d="M8 19l-1 2M12 19l-1 2M16 19l-1 2"/>'),
+  warn: SVGI('<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>'),
+  bed: SVGI('<path d="M3 18V6M3 14h18v4M21 14v-3a3 3 0 0 0-3-3h-8v6"/><circle cx="7" cy="11" r="2"/>'),
+  night: SVGI('<path d="M18 13.5A6.5 6.5 0 1 1 10.5 6a5 5 0 0 0 7.5 7.5z"/><path d="M4 20h16"/>'),
+  heart: SVGI('<path d="M12 20s-8-4.5-8-10a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.5-8 10-8 10z"/>'),
+  lungs: SVGI('<path d="M12 4v8M12 12c-2 0-3-1-4-3-2 1-4 5-4 9 0 2 2 2 4 1s4-3 4-7zM12 12c2 0 3-1 4-3 2 1 4 5 4 9 0 2-2 2-4 1s-4-3-4-7z"/>'),
+  cal: SVGI('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  sun: SVGI('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  check: SVGI('<path d="M4 12l5 5L20 6"/>'),
+  food: SVGI('<path d="M4 11h16a8 8 0 0 1-16 0zM8 7c0-2 2-2 2-4M13 7c0-2 2-2 2-4"/>'),
+  gauge: SVGI('<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4-5"/>'),
+  shoe: SVGI('<path d="M3 16l2-8 4 2 3-1 1 3 7 2a2 2 0 0 1 1 2v1H3z"/>'),
+};
+const plate = (icon, color, size = 26) => `<span class="plate" style="--c:${color};width:${size}px;height:${size}px">${icon}</span>`;
+const sumOf = (xs, f = (x) => x) => xs.reduce((a, x) => a + (Number(f(x)) || 0), 0);
+const toMin = (s) => { if (!s) return null; const [h, m] = String(s).split(":").map(Number); return isNaN(h) ? null : h * 60 + (m || 0); };
+const isTodayData = () => L().fecha === today();
+const foodUnlogged = () => (L().dias_sin_registro_comida || []).includes(today());
+const emptyState = (icon, title, msg, color = C.orange) => `<div class="estate">${plate(icon, color, 40)}<div><b>${esc(title)}</b><div class="faint">${esc(msg)}</div></div></div>`;
+const secLabel = (title, right = "") => `<div class="seclabel"><span>${esc(title)}</span>${right ? `<span class="right">${right}</span>` : ""}</div>`;
+
+/** Momento del día, como en la app: mañana, en el turno, tarde libre o cierre del día. */
+function dayMoment(now = new Date()) {
+  const map = shiftsMap(), t = map[today()], y = map[ymd(addDays(now, -1))];
+  const m = now.getHours() * 60 + now.getMinutes();
+  const span = (x) => x && !x.cleared && x.trabaja && toMin(x.inicio) != null && toMin(x.fin) != null ? [toMin(x.inicio), toMin(x.fin)] : null;
+  const st = span(t), sy = span(y);
+  if (sy && sy[1] < sy[0] && m < sy[1] + 20) return "atWork";                 // noche que empezó ayer
+  if (st && st[1] < st[0]) return m >= st[0] ? "atWork" : m >= 12 * 60 ? "afterWork" : "morning";  // esta noche entras
+  const bed = toMin((L().cama_esta_noche || {}).acostarse), bedMin = bed == null ? 24 * 60 : bed < 4 * 60 ? bed + 1440 : bed;
+  if (m >= bedMin - 150 || m >= 21 * 60 || m < 4 * 60) return "evening";
+  if (st) {
+    if (m < st[0]) return st[0] >= 12 * 60 && m >= 11 * 60 ? "afterWork" : "morning";
+    if (m < st[1] + 20) return "atWork";
+    return "afterWork";
+  }
+  return m < 12 * 60 ? "morning" : "afterWork";
+}
+
+/** Carga de 7 días (el «Load Impact» de COROS): lo que llevas frente a tu rango (0,8–1,3 × tu fitness). */
+function loadWeek() {
+  const d = L(), ctl = (d.forma || {}).fitness_ctl;
+  if (!(ctl > 1)) return null;
+  const ld = (a) => a.carga_ajustada ?? a.carga_garmin ?? 0;
+  const days = [...Array(7)].map((_, i) => {
+    const ds = ymd(addDays(new Date(), i - 6)), acts = (d.actividades_28d || []).filter((a) => (a.inicio || "").slice(0, 10) === ds);
+    const run = acts.filter((a) => /running|treadmill/.test(a.tipo || "")), str = acts.filter((a) => /strength/.test(a.tipo || ""));
+    return { date: ds, run: sumOf(run, ld), strength: sumOf(str, ld), other: sumOf(acts.filter((a) => !run.includes(a) && !str.includes(a)), ld) };
+  });
+  days.forEach((x) => { x.total = x.run + x.strength + x.other; });
+  const total = sumOf(days, (x) => x.total), base = ctl * 7, low = base * 0.8, high = base * 1.3, ratio = total / base;
+  const room = Math.max(0, high - sumOf(days.slice(1), (x) => x.total));
+  const [label, color, advice] = ratio < 0.8 ? ["Por debajo", C.cyan, "Llevas menos de lo habitual: hay margen para meter el rodaje o la sesión que toque."]
+    : ratio < 1.3 ? ["En rango", C.green, "Carga bien medida: es la que hace progresar sin pasarse. Sigue el plan."]
+    : ratio < 1.5 ? ["Alta", C.yellow, "Por encima de lo que estás acostumbrado. Mañana mejor suave o descanso."]
+    : ["Muy alta", C.red, "Muy por encima de tu base: es cuando más fácil es lesionarse. Prioriza descanso y sueño."];
+  return { days, total, base, low, high, ratio, room, label, color, advice,
+    tomorrow: room < 15 ? "Mañana: descanso o algo muy suave." : `Mañana puedes sumar hasta ${fmt(room)} de carga (un rodaje Z2 de 40′ ronda 40–60).` };
+}
+function rangeBar(value, low, high, color) {
+  const maxV = Math.max(high * 1.6, value * 1.08, 1), x = (v) => Math.max(0, Math.min(1, v / maxV)) * 100;
+  return `<div class="rbar"><i class="track"></i><i class="ok" style="left:${x(low)}%;width:${Math.max(x(high) - x(low), 1)}%"></i>
+    <i class="fill" style="width:${Math.max(x(value), 1)}%;--c:${color}"></i><i class="knob" style="left:${x(value)}%;--c:${color}"></i></div>`;
+}
+function loadCard(cls, full) {
+  const w = loadWeek(); if (!w) return "";
+  return card(cls, "Carga de 7 días", w.color, `<div class="row between" style="align-items:flex-end">
+      <div><div class="label">Últimos 7 días</div><div class="num big" style="color:${w.color}" data-count="${Math.round(w.total)}" data-key="load">${fmt(w.total)}</div></div>
+      <div style="text-align:right"><span class="pill" style="color:${w.color};background:color-mix(in srgb, ${w.color} 16%, transparent)">${esc(w.label.toUpperCase())}</span><div class="faint" style="margin-top:6px">Rango ${fmt(w.low)}–${fmt(w.high)}</div></div></div>
+    ${rangeBar(w.total, w.low, w.high, w.color)}
+    ${full ? `<div class="chart short" style="margin-top:10px"><canvas id="chLoad"></canvas></div>` : ""}
+    <div style="margin-top:10px">${esc(w.advice)}</div>
+    <div class="row" style="gap:8px;margin-top:8px;font-weight:600"><span style="color:${C.orange}">➜</span><span>${esc(w.tomorrow)}</span></div>
+    ${full ? `<div class="faint" style="margin-top:8px">Carga de cada entreno según Garmin (en fuerza, minutos × tu esfuerzo ÷ 6). El rango sale de tu fitness: 0,8–1,3 veces lo que llevas de media.</div>` : ""}`,
+    full ? "" : `<button class="linkbtn" data-go="carrera">Detalle ›</button>`, GI.load);
+}
+function afterLoadChart() {
+  const w = loadWeek(); if (!w || !$("#chLoad")) return;
+  const ds = (k, label, color) => ({ label, data: w.days.map((x) => +x[k].toFixed(1)), backgroundColor: color, borderRadius: 4, stack: "l" });
+  chart("chLoad", { type: "bar", data: { labels: w.days.map((x) => parseYmd(x.date).toLocaleDateString("es-ES", { weekday: "narrow" })), datasets: [ds("run", "Carrera", C.cyan), ds("strength", "Fuerza", C.orange), ds("other", "Otros", C.green)].filter((x) => x.data.some((v) => v > 0)) },
+    options: { plugins: { legend: { position: "bottom" } }, scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true } } } });
+}
+
+// --- Series diarias para las mini gráficas (latest.json + historial guardado en el navegador) ---
+let _dailySrc = null, _dailyHist = null, _daily = {};
+function daily() {
+  if (_dailySrc === S.latest && _dailyHist === S.hist) return _daily;
+  const out = {}; Object.entries(S.hist || {}).forEach(([d, v]) => { out[d] = { ...v }; });
+  if (S.latest) Object.entries(digest(S.latest)).forEach(([d, v]) => { out[d] = { ...(out[d] || {}), ...v }; });
+  _dailySrc = S.latest; _dailyHist = S.hist; _daily = out; return out;
+}
+const lastDays = (n) => [...Array(n)].map((_, i) => ymd(addDays(new Date(), i - n + 1)));
+const series = (k, n = 7) => { const dd = daily(); return lastDays(n).map((d) => ({ x: d, v: (dd[d] || {})[k] ?? null })); };
+function kmWeeks(n = 4) {
+  const mon = addDays(new Date(), -((new Date().getDay() + 6) % 7));
+  return [...Array(n)].map((_, i) => { const s = addDays(mon, -7 * (n - 1 - i)), e = addDays(s, 7);
+    return { x: ymd(s), v: +sumOf(runsList().filter((r) => { const t = new Date(r.inicio); return t >= s && t < e; }), (r) => r.km).toFixed(1) }; });
+}
+
+/** Mini gráfica dibujada a mano (como la 2.39): línea con área o barras, y el punto de hoy. */
+function spark(pts, color, { bars = false, goal = null } = {}) {
+  const v = pts.map((p) => p.v == null || isNaN(p.v) ? null : Number(p.v)), ok = v.filter((x) => x != null);
+  if (ok.length < 2) return `<div class="sparkw"></div>`;
+  let lo = Math.min(...ok, ...(goal != null && !bars ? [goal] : [])), hi = Math.max(...ok, ...(goal != null ? [goal] : []));
+  if (bars) lo = 0;
+  if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
+  const H = 36, n = v.length, y = (val) => 3 + (H - 6) * (1 - (val - lo) / (hi - lo));
+  if (bars) {
+    const w = 100 / n;
+    return `<div class="sparkw"><svg class="spark" viewBox="0 0 100 ${H}" preserveAspectRatio="none">${v.map((val, i) => val == null ? "" :
+      `<rect x="${(i * w + w * .18).toFixed(2)}" y="${y(val).toFixed(2)}" width="${(w * .64).toFixed(2)}" height="${Math.max(1.5, H - 3 - y(val)).toFixed(2)}" rx="1.5" fill="${color}" fill-opacity="${i === n - 1 ? 1 : .4}"/>`).join("")}
+      ${goal != null ? `<line x1="0" x2="100" y1="${y(goal)}" y2="${y(goal)}" stroke="${color}" stroke-opacity=".6" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ""}</svg></div>`;
+  }
+  const xs = (i) => n === 1 ? 50 : i * 100 / (n - 1);
+  const p = v.map((val, i) => val == null ? null : [xs(i), y(val)]).filter(Boolean);
+  const line = p.map((q, i) => `${i ? "L" : "M"}${q[0].toFixed(2)} ${q[1].toFixed(2)}`).join("");
+  const gid = "sg" + Math.random().toString(36).slice(2, 8), last = p[p.length - 1];
+  return `<div class="sparkw"><svg class="spark" viewBox="0 0 100 ${H}" preserveAspectRatio="none"><defs><linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${color}" stop-opacity=".32"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient></defs>
+    ${goal != null ? `<line x1="0" x2="100" y1="${y(goal)}" y2="${y(goal)}" stroke="${color}" stroke-opacity=".5" stroke-dasharray="3 3" vector-effect="non-scaling-stroke"/>` : ""}
+    <path d="${line}L${last[0].toFixed(2)} ${H}L${p[0][0].toFixed(2)} ${H}Z" fill="url(#${gid})"/>
+    <path d="${line}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+    <i class="sdot" style="left:${last[0]}%;top:${(last[1] / H) * 100}%;--c:${color}"></i></div>`;
+}
+
+// --- «De un vistazo» ---
+const GLANCE_PRIORITY = {
+  morning: ["sleep", "readiness", "hrv", "battery", "weight", "age", "week", "steps", "kcal", "protein"],
+  atWork: ["battery", "steps", "kcal", "protein", "readiness", "sleep", "hrv", "week", "weight", "age"],
+  afterWork: ["readiness", "battery", "steps", "kcal", "protein", "week", "sleep", "hrv", "weight", "age"],
+  evening: ["kcal", "protein", "steps", "battery", "sleep", "readiness", "week", "hrv", "weight", "age"],
+};
+const GLANCE_FIXED = ["readiness", "sleep", "battery", "steps", "kcal", "hrv", "protein", "week", "weight", "age"];
+const glanceByMoment = () => store.get("halo.glance.byMoment") !== "0";
+function glanceTiles() {
+  const d = L(), h = isTodayData() ? d.hoy || {} : {}, n = (d.sueno_7_noches || []).slice(-1)[0] || {}, v = d.vfc || {};
+  const f = foodToday(), g = goals(), unl = foodUnlogged(), stepGoal = h.objetivo_pasos || (d.objetivos || {}).pasos || GOALS.steps;
+  const tw = d.tendencia_peso || {}, lastW = (d.peso || []).slice(-1)[0], goalKg = d.objetivo_peso_kg || (d.objetivos || {}).peso_kg;
+  const wk = kmWeeks(4), lvl = ES.level[h.recuperacion_nivel];
+  const kin = series("kin"); if (!unl) kin[6].v = f.kcal; const prot = series("prot"); if (!unl) prot[6].v = f.protein;
+  const T = {
+    readiness: { title: "Recuperación", icon: GI.readiness, color: readinessColor(h.recuperacion), value: h.recuperacion, sub: lvl || "—", extra: h.recuperacion != null ? `<div class="scale"><i class="knob" style="left:${h.recuperacion}%"></i></div>` : spark(series("recup", 14), C.yellow), hist: "recup" },
+    sleep: { title: "Sueño", icon: GI.sleep, color: C.purple, text: n.horas ? hm(n.horas) : "—", sub: n.puntuacion ? `nota ${n.puntuacion}${n.siesta_min ? ` · siesta ${n.siesta_min}′` : ""}` : "", pts: series("sueno"), goal: (d.objetivos || {}).sueno_h || GOALS.sleep, tab: "sueno", hist: "sueno" },
+    battery: { title: "Body Battery", icon: GI.battery, color: C.cyan, value: h.body_battery, sub: h.body_battery_al_despertar ? `${h.body_battery_al_despertar} al despertar` : "", pts: series("bb", 14), hist: "bb" },
+    steps: { title: "Pasos", icon: GI.steps, color: C.orange, value: h.pasos, sub: `de ${fmt(stepGoal)}`, pts: series("pasos"), bars: true, goal: stepGoal, hist: "pasos" },
+    kcal: { title: "Kcal restantes", icon: GI.kcal, color: unl ? C.dim : g.kcal - f.kcal >= 0 ? C.green : C.yellow, value: unl ? null : Math.abs(g.kcal - f.kcal), pre: !unl && g.kcal - f.kcal < 0 ? "+" : "", sub: unl ? "hoy sin llevar la cuenta" : g.kcal - f.kcal >= 0 ? `de ${fmt(g.kcal)} kcal` : "te has pasado", pts: kin, bars: true, goal: g.kcal, tab: "dieta", hist: "kin" },
+    protein: { title: "Proteína", icon: GI.protein, color: C.cyan, value: unl ? null : Math.round(f.protein), unit: "g", sub: `de ${fmt(g.protein)} g`, pts: prot, bars: true, goal: g.protein, tab: "dieta", hist: "prot" },
+    hrv: { title: "VFC", icon: GI.hrv, color: v.estado === "BALANCED" ? C.green : v.estado ? C.yellow : C.green, value: v.anoche_ms, unit: "ms", sub: ES.hrv[v.estado] || "", pts: series("vfc"), tab: "sueno", hist: "vfc" },
+    week: { title: "Km semana", icon: GI.week, color: C.cyan, value: wk[3].v, dec: 1, unit: "km", sub: `${runsList().filter((r) => new Date(r.inicio) >= parseYmd(wk[3].x)).length} carreras`, pts: wk, bars: true, tab: "carrera", hist: "km" },
+    weight: { title: "Peso", icon: GI.weight, color: C.orange, value: tw.tendencia_kg ?? (lastW || {}).kg, dec: 1, unit: "kg", sub: tw.kg_semana != null ? `${tw.kg_semana > 0 ? "+" : ""}${fmt(tw.kg_semana, 1)} kg/sem${goalKg ? ` · meta ${goalKg}` : ""}` : goalKg ? `meta ${goalKg} kg` : "", pts: (d.peso || []).slice(-8).map((p) => ({ x: p.fecha, v: p.kg })), goal: null, hist: "peso" },
+    age: { title: "Edad física", icon: GI.age, color: C.green, value: h.edad_fisica ?? (d.hoy || {}).edad_fisica, dec: 0, unit: "años", sub: (d.hoy || {}).edad_fisica_alcanzable ? `alcanzable ${fmt(d.hoy.edad_fisica_alcanzable, 1)}` : "" },
+  };
+  const order = glanceByMoment() ? GLANCE_PRIORITY[dayMoment()] : GLANCE_FIXED;
+  return order.map((k) => ({ key: k, ...T[k] })).filter((t) => t.key !== "age" || t.value != null);
+}
+function glanceTile(t) {
+  const val = t.text != null ? `<span class="num gv">${esc(t.text)}</span>`
+    : `<span class="num gv">${t.pre || ""}<span data-count="${t.value ?? ""}" data-dec="${t.dec || 0}" data-key="g-${t.key}">${fmt(t.value, t.dec || 0)}</span></span>${t.unit && t.value != null ? `<span class="unit">${esc(t.unit)}</span>` : ""}`;
+  return `<button class="gtile" data-glance="${t.key}" style="--accent:${t.color}" title="Toca para ver la gráfica grande">
+    <div class="gh">${plate(t.icon, t.color, 24)}<span>${esc(t.title)}</span></div>
+    <div class="gval" style="color:${t.color}">${val}</div><div class="faint gsub">${esc(t.sub || "")}</div>
+    ${t.extra || (t.pts ? spark(t.pts, t.color, { bars: t.bars, goal: t.goal }) : `<div class="sparkw"></div>`)}</button>`;
+}
+function glanceSection() {
+  const tiles = glanceTiles(), byM = glanceByMoment();
+  const mName = { morning: "la mañana", atWork: "el turno", afterWork: "la tarde", evening: "la noche" }[dayMoment()];
+  return `<div class="c12">${secLabel("De un vistazo", `<button class="linkbtn" id="glOrder" title="Cambiar el orden">${byM ? `Ordenado para ${mName} ⇄` : "Orden fijo ⇄"}</button>`)}
+    <div class="glance">${tiles.map(glanceTile).join("")}</div></div>`;
+}
+
+/** Vista ampliada de un mosaico: su gráfica grande con la media y tu meta, y atajos. */
+function openGlance(key) {
+  if (key === "age") return openFitnessAge();
+  if (key === "readiness") return openReadiness();
+  const t = glanceTiles().find((x) => x.key === key) || {};
+  if (!S.hist) loadHistory(false, true);
+  const pts = t.key === "week" ? kmWeeks(4) : t.key === "weight" ? (L().peso || []).slice(-12).map((p) => ({ x: p.fecha, v: p.kg }))
+    : (() => { const s = series(t.hist, 30); const first = s.findIndex((p) => p.v != null); return s.slice(Math.max(0, Math.min(first, 23))); })();
+  const vals = pts.map((p) => p.v).filter((x) => x != null), mean = avg(t.key === "kcal" || t.key === "protein" ? vals.slice(0, -1) : vals);
+  const unit = t.unit || (t.key === "sleep" ? "h" : t.key === "kcal" ? "kcal" : "");
+  const dec = t.key === "sleep" || t.key === "weight" || t.key === "week" ? 1 : 0;
+  const acts = [];
+  if (t.key === "kcal" || t.key === "protein") acts.push(`<button class="btn green small" data-gact="dieta">Apuntar comida</button>`);
+  if (t.key === "weight") acts.push(`<button class="btn small" data-gact="pesada">Nueva pesada</button>`);
+  if (t.tab) acts.push(`<button class="btn ghost small" data-gact="tab:${t.tab}">Abrir ${esc({ sueno: "Sueño", dieta: "Dieta", carrera: "Carrera" }[t.tab] || t.tab)}</button>`);
+  acts.push(`<button class="btn ghost small" data-gact="hist:${t.hist || ""}">Ver en Tendencias</button>`);
+  const note = { sleep: "Tu meta son 8 h. La siesta no cuenta aquí: sale aparte en Sueño.", battery: "Es la energía que te queda. Por debajo de 25 conviene bajar la intensidad; por encima de 60 puedes apretar.",
+    hrv: L().vfc && L().vfc.rango_bajo ? `Tu rango normal: ${L().vfc.rango_bajo}–${L().vfc.rango_alto} ms. Si la media de 7 días cae por debajo, prioriza dormir y rodajes suaves.` : "",
+    steps: "La línea discontinua es tu objetivo diario.", kcal: "Kcal comidas cada día (solo los días que llevas la cuenta). La línea es tu objetivo.", protein: "Gramos de proteína cada día. La línea es tu objetivo de 110 g.",
+    week: "Kilómetros corriendo por semana (de lunes a domingo).", weight: "Tus últimas pesadas. Las de referencia son las del miércoles en ayunas." }[t.key] || "";
+  const m = sheet(`<div class="row between"><div class="row" style="gap:10px">${plate(t.icon, t.color, 34)}<h2>${esc(t.title)}</h2></div><button class="ic" data-close>✕</button></div>
+    <div class="tiles" style="margin:16px 0 12px">${tile("Ahora", t.text ? esc(t.text) : `${t.pre || ""}${fmt(t.value, t.dec || 0)}`, t.text ? "" : unit, t.color, t.sub)}
+      ${tile(t.key === "week" ? "Media 4 semanas" : t.key === "weight" ? "Media" : "Media", t.key === "sleep" ? hm(mean) : fmt(mean, dec), t.key === "sleep" ? "" : unit, C.text)}
+      ${t.goal != null ? tile("Meta", t.key === "sleep" ? hm(t.goal) : fmt(t.goal), t.key === "sleep" ? "" : unit, C.text) : ""}</div>
+    <div class="chart" style="height:240px"><canvas id="glChart"></canvas></div>
+    ${note ? `<div class="faint" style="margin-top:10px">${esc(note)}</div>` : ""}
+    <div class="row wrap" style="gap:8px;margin-top:14px">${acts.join("")}</div>`, (mm, close) => {
+    mm.querySelectorAll("[data-gact]").forEach((b) => b.onclick = () => {
+      const a = b.dataset.gact; close();
+      if (a === "pesada") return openWeight();
+      if (a === "dieta") { S.tab = "dieta"; } else if (a.startsWith("tab:")) { S.tab = a.slice(4); }
+      else if (a.startsWith("hist:")) { S.tab = "historia"; const k = a.slice(5); if (k && HMET[k]) { S.histMetrics = [k]; store.set("halo.histMetrics", k); } }
+      store.set("halo.tab", S.tab); render(); window.scrollTo({ top: 0 });
+    });
+  }, "wide");
+  const el = m.querySelector("#glChart"); if (!el || !window.Chart) return;
+  const labels = pts.map((p) => t.key === "week" ? "Sem. " + parseYmd(p.x).toLocaleDateString("es-ES", { day: "numeric", month: "short" }) : parseYmd(p.x).toLocaleDateString("es-ES", { day: "numeric", month: "short" }));
+  const line = (val, label, color) => ({ type: "line", label, data: pts.map(() => val), borderColor: color, borderDash: [5, 5], borderWidth: 1.5, pointRadius: 0, fill: false });
+  const main = t.bars
+    ? { type: "bar", label: t.title, data: pts.map((p) => p.v), backgroundColor: pts.map((p, i) => i === pts.length - 1 ? t.color : t.color + "66"), borderRadius: 6 }
+    : { type: "line", label: t.title, data: pts.map((p) => p.v), borderColor: t.color, backgroundColor: t.color + "33", fill: true, tension: .35, pointRadius: 3, spanGaps: true };
+  const c = new Chart(el, { data: { labels, datasets: [main, ...(mean != null ? [line(mean, "Media", C.dim)] : []), ...(t.goal != null ? [line(t.goal, "Meta", C.green)] : [])] },
+    options: { plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: (x) => `${x.dataset.label}: ${t.key === "sleep" ? hm(x.raw) : fmt(x.raw, dec)}` } } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: !!t.bars, ticks: { callback: (x) => t.key === "sleep" ? x + " h" : fmt(x) } } } } });
+  new MutationObserver((_, o) => { if (!m.isConnected) { c.destroy(); o.disconnect(); } }).observe(document.body, { childList: true });
+}
+
+// --- Recuperación explicada ---
+const FEEDBACK = { BOOSTED_BY_NAPPING: "La siesta te ha ayudado a recuperar.", GOOD_SLEEP_HISTORY: "Buen historial de sueño.", POOR_SLEEP_HISTORY: "Arrastras poco sueño estos días.", GOOD_SLEEP_LAST_NIGHT: "Buen sueño anoche.", POOR_SLEEP_LAST_NIGHT: "Anoche dormiste poco o mal.", HIGH_TRAINING_LOAD: "Carga de entrenamiento alta.", RECOVERING_FROM_TRAINING: "Aún recuperando del último entreno.", WELL_RECOVERED: "Bien recuperado.", LOW_HRV: "VFC baja.", HRV_BALANCED: "VFC equilibrada." };
+const FWORD = { VERY_GOOD: "Muy bien", EXCELLENT: "Muy bien", GOOD: "Bien", MODERATE: "Regular", FAIR: "Regular", POOR: "Flojo", VERY_POOR: "Muy flojo" };
+const FICON = (t) => /sueño de anoche/i.test(t) ? GI.sleep : /sueño/i.test(t) ? GI.bed : /recuperación/i.test(t) ? GI.readiness : /vfc/i.test(t) ? GI.hrv : /carga/i.test(t) ? GI.load : /estrés/i.test(t) ? GI.heart : GI.check;
+function factorsHtml(fs) {
+  return `<div class="factors">${fs.map((f) => { const p = f.pct ?? 0, c = p >= 70 ? C.green : p >= 40 ? C.yellow : C.red;
+    return `<div class="factor"><div class="row" style="gap:8px"><span style="color:${c};width:18px;height:18px;display:inline-flex">${FICON(f.factor || "")}</span><b class="grow" style="flex:1">${esc(f.factor)}</b><span class="fw" style="color:${c}">${esc(FWORD[(f.feedback || "").toUpperCase()] || `${Math.round(p)} %`)}</span></div>
+      <div class="fbar" style="--c:${c}"><i style="width:${Math.max(3, Math.min(100, p))}%"></i></div></div>`; }).join("")}</div>`;
+}
+function readinessCard(cls) {
+  const d = L(), h = d.hoy || {}, rc = readinessColor(h.recuperacion), fs = h.recuperacion_factores || [];
+  const fb = FEEDBACK[(h.recuperacion_feedback || "").toUpperCase()];
+  return `<section class="card hero ${cls}" style="--accent:${rc}"><h3>${plate(GI.readiness, rc)}Recuperación explicada${!isTodayData() ? `<span class="right pending">${staleTag(d.fecha)}</span>` : ""}</h3>
+    <div class="row wrap" style="gap:22px;align-items:center">
+      <div class="stack" style="align-items:center;gap:6px">${gauge(h.recuperacion, 100, rc, "r", ES.level[h.recuperacion_nivel] || "")}${fb ? `<div class="faint" style="max-width:170px;text-align:center">${esc(fb)}</div>` : ""}</div>
+      <div style="flex:1;min-width:260px">${fs.length ? factorsHtml(fs) : `<div class="muted">Garmin aún no ha mandado el detalle de hoy.</div>`}
+        <div class="row wrap minis" style="margin-top:14px">
+          <span>${plate(GI.heart, C.red, 22)} FC reposo <b>${fmt(h.fc_reposo)}</b> ppm</span>
+          <span>${plate(GI.gauge, h.estres_medio > 40 ? C.orange : C.green, 22)} Estrés <b>${fmt(h.estres_medio)}</b></span>
+          <span>${plate(GI.kcal, C.orange, 22)} Gastado <b>${fmt(h.kcal_gastadas)}</b> kcal</span></div></div>
+    </div></section>`;
+}
+function openReadiness() {
+  const h = L().hoy || {}, rc = readinessColor(h.recuperacion);
+  if (!S.hist) loadHistory(false, true);
+  const pts = series("recup", 30).filter((p, i, a) => i >= a.findIndex((q) => q.v != null));
+  const m = sheet(`<div class="row between"><div class="row" style="gap:10px">${plate(GI.readiness, rc, 34)}<h2>Recuperación</h2></div><button class="ic" data-close>✕</button></div>
+    <div class="row" style="gap:16px;margin:14px 0"><div class="num big" style="color:${rc}">${fmt(h.recuperacion)}</div><div><b>${esc(ES.level[h.recuperacion_nivel] || "")}</b><div class="faint">${esc(FEEDBACK[(h.recuperacion_feedback || "").toUpperCase()] || "")}</div></div></div>
+    ${factorsHtml(h.recuperacion_factores || [])}
+    ${pts.filter((p) => p.v != null).length >= 2 ? `<div class="chart short" style="margin-top:14px"><canvas id="rdChart"></canvas></div>` : ""}
+    <div class="faint" style="margin-top:10px">Cada barra es cómo está hoy ese factor según Garmin. Lo que más pesa suele ser el sueño de anoche y la VFC.</div>`, null, "wide");
+  const el = m.querySelector("#rdChart"); if (!el || !window.Chart) return;
+  const c = new Chart(el, { type: "line", data: { labels: pts.map((p) => parseYmd(p.x).toLocaleDateString("es-ES", { day: "numeric", month: "short" })), datasets: [{ data: pts.map((p) => p.v), borderColor: rc, backgroundColor: rc + "33", fill: true, tension: .35, spanGaps: true, pointRadius: 3 }] },
+    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { min: 0, max: 100 } } } });
+  new MutationObserver((_, o) => { if (!m.isConnected) { c.destroy(); o.disconnect(); } }).observe(document.body, { childList: true });
+}
+
+// --- Edad física ---
+function openFitnessAge() {
+  const d = L(), h = d.hoy || {}, age = h.edad_fisica, best = h.edad_fisica_alcanzable;
+  const tw = d.tendencia_peso || {}, kg = tw.tendencia_kg ?? ((d.peso || []).slice(-1)[0] || {}).kg, goalKg = d.objetivo_peso_kg || (d.objetivos || {}).peso_kg;
+  const row = (icon, color, title, value, unit, hint) => `<div class="item">${plate(icon, color, 30)}<div class="grow"><div class="row between"><b>${esc(title)}</b><span><span class="num" style="font-size:18px;color:${color}">${value}</span> <span class="unit">${esc(unit)}</span></span></div><div class="faint">${esc(hint)}</div></div></div>`;
+  sheet(`<div class="row between"><div class="row" style="gap:10px">${plate(GI.age, C.green, 34)}<h2>Edad física</h2></div><button class="ic" data-close>✕</button></div>
+    ${age == null ? emptyState(GI.age, "Garmin aún no da tu edad física", "Necesita tu VO2 máx: sale tras unas cuantas carreras con el Fénix al aire libre.", C.green) : `
+    <div class="row wrap" style="gap:26px;margin:16px 0 6px;align-items:flex-end">
+      <div><div class="label">Tu edad física</div><div class="num big" style="color:${C.green}">${fmt(age, age % 1 ? 1 : 0)}<span class="unit">años</span></div></div>
+      ${h.edad_real ? `<div><div class="label">Tu edad</div><div class="num mid">${fmt(h.edad_real)}<span class="unit">años</span></div></div>` : ""}
+      ${best != null && best < age - 0.1 ? `<div><div class="label">Alcanzable</div><div class="num mid" style="color:${C.cyan}">${fmt(best, 1)}<span class="unit">años</span></div></div>` : ""}</div>
+    ${(h.edad_fisica_historial || []).length >= 2 ? `<div class="chart short" style="margin:8px 0"><canvas id="ageChart"></canvas></div>` : ""}
+    <div class="faint">La calcula Garmin con tu VO2 máx, tu FC en reposo, tu peso y los minutos intensos de cada semana. Es una tendencia, no un diagnóstico.</div>
+    ${secLabel("Qué la mueve")}
+    <div class="list">${(h.edad_fisica_factores || []).length ? h.edad_fisica_factores.map((x) => {
+      const dec = /bmi|bodyFat|vigorousDaysAvg/.test(x.clave) ? 1 : 0, ok = x.en_objetivo !== false, c = ok ? C.green : C.yellow;
+      const icon = { vigorousDaysAvg: GI.cal, vigorousMinutesAvg: GI.load, rhr: GI.heart, bmi: GI.weight, bodyFat: GI.weight }[x.clave] || GI.check;
+      const unit = x.unidad || "";
+      let hint = x.objetivo == null ? (ok ? "Bien." : "") : ok ? `En tu objetivo (${fmt(x.objetivo, dec)}). Mantenlo.` : `Objetivo ${fmt(x.objetivo, dec)} ${unit}.`;
+      if (!ok && x.clave === "bmi" && x.valor > 0 && kg) hint = `Objetivo ${fmt(x.objetivo, 1)}: unos ${fmt(kg * x.objetivo / x.valor, 1)} kg. Cada kilo que bajas te acerca a la edad alcanzable.`;
+      else if (!ok && /vigorous/.test(x.clave)) hint += " La calidad del jueves y los últimos km de los rodajes en Z3 suman aquí.";
+      else if (!ok && x.clave === "rhr") hint += " Baja con rodajes en Z2 constantes y buen sueño.";
+      return row(icon, c, x.factor, x.valor == null ? "—" : fmt(x.valor, dec), unit, hint); }).join("") : `
+      ${row(GI.heart, C.red, "FC en reposo", fmt(h.fc_reposo), "ppm", "Baja con rodajes en Z2 constantes y buen sueño.")}
+      ${row(GI.lungs, C.purple, "VO2 máx", fmt(d.vo2max, 1), "", "Sube con la calidad del jueves y con más kilómetros suaves.")}
+      ${row(GI.weight, kg && goalKg && kg <= goalKg ? C.green : C.yellow, "Peso (tendencia)", fmt(kg, 1), "kg", goalKg ? `Objetivo ${goalKg} kg: cada kilo que bajas te acerca a la edad alcanzable.` : "")}
+      <div class="faint" style="padding:8px 0">El detalle de Garmin (minutos intensos, IMC…) llegará cuando actualices Halo a la 2.41.</div>`}
+    </div>`}`, (m) => {
+    const el = m.querySelector("#ageChart"); if (!el || !window.Chart) return;
+    const hh = h.edad_fisica_historial;
+    const c = new Chart(el, { type: "line", data: { labels: hh.map((p) => parseYmd(p.fecha).toLocaleDateString("es-ES", { day: "numeric", month: "short" })), datasets: [{ data: hh.map((p) => p.edad), borderColor: C.green, backgroundColor: C.green + "33", fill: true, tension: .35, pointRadius: 2 }] },
+      options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { ticks: { callback: (v) => fmt(v, 1) } } } } });
+    new MutationObserver((_, o) => { if (!m.isConnected) { c.destroy(); o.disconnect(); } }).observe(document.body, { childList: true });
+  }, "wide");
+}
+
+// --- Resumen de hoy ---
+function summaryCard(cls) {
+  const d = L(), h = isTodayData() ? d.hoy || {} : {}, n = (d.sueno_7_noches || []).slice(-1)[0] || {}, mo = dayMoment();
+  const c = isTodayData() ? d.consejo_hoy || {} : {}, col = h.recuperacion != null ? readinessColor(h.recuperacion) : C.orange;
+  const f = foodToday(), g = goals(), unl = foodUnlogged(), w = loadWeek(), v = d.vfc || {};
+  const stepGoal = h.objetivo_pasos || GOALS.steps;
+  const sleep = n.horas && n.noche === today() ? `has dormido ${hm(n.horas)}${n.puntuacion ? ` (nota ${n.puntuacion})` : ""}` : null;
+  const ready = h.recuperacion != null ? `recuperación ${h.recuperacion}, ${(ES.level[h.recuperacion_nivel] || "").toLowerCase()}` : null;
+  const food = unl ? null : (() => { const k = g.kcal - f.kcal, p = g.protein - f.protein; return k < 0 ? `te has pasado ${fmt(-k)} kcal` : `te quedan ${fmt(k)} kcal` + (p > 5 ? ` y ${fmt(p)} g de proteína` : " y la proteína ya está"); })();
+  const steps = h.pasos ? `${fmt(h.pasos)} pasos de ${fmt(stepGoal)}` : null;
+  const parts = [];
+  if (mo === "morning") { const a = [sleep, ready].filter(Boolean).join(", "); if (a) parts.push(cap(a) + "."); if (w) parts.push(`Carga de 7 días ${w.label.toLowerCase()}.`); }
+  else if (mo === "evening") { if (food) parts.push(cap(food) + "."); if (steps) parts.push(cap(steps) + "."); const bed = (d.cama_esta_noche || {}).acostarse; if (bed) parts.push(`A la cama a las ${bed}.`); }
+  else { const a = [steps, ready].filter(Boolean).join(" · "); if (a) parts.push(cap(a) + "."); if (food) parts.push(cap(food) + "."); }
+  const headline = c.titular || ({ morning: "Para empezar el día", atWork: "Mientras trabajas", afterWork: "Tu tarde", evening: "Cierre del día" }[mo]);
+  const chips = [];
+  if (n.horas) { const sc = n.puntuacion || 0; chips.push(["sueno", GI.sleep, `Sueño ${hm(n.horas)}`, !n.puntuacion ? C.purple : sc >= 80 ? C.green : sc >= 60 ? C.yellow : C.red]); }
+  if (h.recuperacion != null) chips.push(["@readiness", GI.readiness, `Recup. ${h.recuperacion}`, readinessColor(h.recuperacion)]);
+  if (w) chips.push(["carrera", GI.load, `Carga ${w.label.toLowerCase()}`, w.color]);
+  if (!unl) { const left = g.kcal - f.kcal; chips.push(["dieta", GI.kcal, left >= 0 ? `Quedan ${fmt(left)} kcal` : `+${fmt(-left)} kcal`, left >= 0 ? C.green : C.yellow]); }
+  if (v.estado) chips.push(["sueno", GI.hrv, `VFC ${(ES.hrv[v.estado] || "").toLowerCase()}`, v.estado === "BALANCED" ? C.green : C.yellow]);
+  const pts = c.puntos || [], open = store.get("halo.fold.consejo") === "1";
+  return `<section class="card summary ${cls}" style="--accent:${col}"><h3>${plate(GI.spark, col)}Resumen de hoy<span class="right faint">${generated() ? generated().toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : ""}</span></h3>
+    <div class="headline">${esc(headline)}</div>
+    <p class="sum">${esc(parts.join(" ") || "Abre Halo en el iPhone para traer tus datos de Garmin.")}</p>
+    <div class="schips">${chips.map(([go, ic, l, cc]) => `<button class="schip" style="--c:${cc}" data-schip="${go}">${ic}<span>${esc(l)}</span></button>`).join("")}</div>
+    ${pts.length ? `<button class="linkbtn fold" id="sumFold" style="color:${col}">${open ? "Ocultar consejos" : `Ver consejos (${pts.length})`} <span style="display:inline-block;transform:rotate(${open ? 180 : 0}deg)">⌄</span></button>
+      ${open ? `<div class="stack tips" style="margin-top:8px">${pts.map((p) => `<div class="row" style="align-items:baseline;gap:10px"><i class="bul" style="background:${col}"></i><span>${esc(p)}</span></div>`).join("")}</div>` : ""}` : ""}
+  </section>`;
+}
+
+// --- Para ti ---
+function forYouTips() {
+  const d = L(), out = [], map = shiftsMap(), tmr = ymd(addDays(new Date(), 1)), t1 = map[tmr];
+  const gw = garminWeek().filter((x) => !x.removed);
+  const planT = gw.filter((x) => x.fecha === tmr), planToday = gw.filter((x) => x.fecha === today());
+  const doneToday = (d.actividades_28d || []).some((a) => (a.inicio || "").slice(0, 10) === today() && /running|treadmill/.test(a.tipo || ""));
+  if (t1 && !t1.cleared && t1.trabaja && toMin(t1.fin) < toMin(t1.inicio) && planT.length)
+    out.push([GI.night, C.purple, `Mañana tienes turno de noche y toca «${cleanName(planT[0].nombre)}». Hazlo por la mañana, antes de la siesta, o adelántalo a hoy si estás fresco.`]);
+  const th = d.tiempo_hoy || {}, tm = d.tiempo_manana || {};
+  if (th.fecha === today() && th.lluvia_pct >= 60 && planToday.some((x) => x.carrera) && !doneToday) out.push([GI.rain, C.blue, `Se espera lluvia hoy (${th.lluvia_pct} %) y tienes rodaje. Muévelo en Plan o hazlo en cinta.`]);
+  else if (tm.fecha === tmr && tm.lluvia_pct >= 60 && planT.some((x) => x.carrera)) out.push([GI.rain, C.blue, `Se espera lluvia mañana (${tm.lluvia_pct} %) y tienes rodaje. Muévelo al día de antes o después en Plan, o hazlo en cinta.`]);
+  const last3 = (d.sueno_7_noches || []).slice(-3).filter((n) => n.horas > 0);
+  if (last3.length === 3) { const a = sumOf(last3, (n) => n.horas) / 3; if (a < 6.5) out.push([GI.bed, C.purple, `Llevas 3 noches cortas (media ${hm(a)}). Hoy, pantalla fuera 30′ antes y a la cama a las ${(d.cama_esta_noche || {}).acostarse || "23:00"}. Si toca calidad, que sea rodaje suave.`]); }
+  const w = loadWeek(); if (w && w.ratio >= 1.3) out.push([GI.warn, w.color, `Tu carga de 7 días está ${w.label.toLowerCase()} (${Math.round(w.ratio * 100)} % de lo habitual). Mañana, descanso o algo muy suave.`]);
+  if (new Date().getHours() >= 17 && !foodUnlogged()) { const left = goals().protein - foodToday().protein; if (left >= 30) out.push([GI.protein, C.cyan, `Te faltan ${fmt(left)} g de proteína. Una cena con pollo, atún o huevos a la plancha y un yogur proteico te lo cierran.`]); }
+  return out.slice(0, 3);
+}
+function forYouCard(cls, tips) {
+  return card(cls, "Para ti", C.cyan, `<div class="stack" style="gap:12px">${tips.map(([ic, c, t]) => `<div class="row" style="align-items:flex-start;gap:10px">${plate(ic, c, 28)}<div style="padding-top:3px">${esc(t)}</div></div>`).join("")}</div>`, "", GI.thumb);
+}
+
 function viewHoy() {
-  const d = L(), h = d.hoy || {}, n = (d.sueno_7_noches || []).slice(-1)[0] || {};
-  const isToday = d.fecha === today();
+  const d = L(), h = d.hoy || {};
   const f = foodToday(), g = goals();
   const map = shiftsMap(), t0 = map[today()], t1 = map[ymd(addDays(new Date(), 1))];
-  const rc = readinessColor(h.recuperacion);
-  const sem = d.semana || {}, forma = d.forma || {};
+  const sem = d.semana || {};
   const habits = habitList(), restToday = isRest(today());
   const gw = garminWeek();
   const shiftLine = (t, label) => t && !t.cleared ? `<div class="row"><span class="chip" style="background:${shiftColor(t.abrev, typeIndex(t.abrev))}">${esc(t.abrev)}</span><div><div class="label">${label}</div><b>${t.trabaja ? esc(`${t.inicio || ""}–${t.fin || ""}`) : esc(t.turno)}</b>${t.pending || t.editing ? ' <span class="pending">· pendiente</span>' : ""}</div></div>` : `<div class="row"><span class="chip" style="background:#3a4560;color:#fff">–</span><div><div class="label">${label}</div><b class="muted">Sin turno</b></div></div>`;
@@ -833,64 +1190,56 @@ function viewHoy() {
     return l.length ? l.map((x) => `<div class="row"><span class="icon">${x.carrera ? "🏃" : "🏋️"}</span><div><b>${esc(x.nombre)}</b>${x.pending ? ' <span class="pending">· pendiente</span>' : ""}</div></div>`).join("")
       : `<div class="row"><span class="icon">${isRest(date) ? "😴" : "·"}</span><span class="muted">${isRest(date) ? "Descanso" : "Nada programado en Garmin"}</span></div>`; };
   const tray = d.trayecto && d.trayecto.minutos ? `<div class="row"><span class="icon">${d.trayecto.modo === "andando" ? "🚶" : "🚗"}</span><div><div class="label">Trayecto al trabajo</div><b>${fmt(d.trayecto.minutos)} min ${d.trayecto.modo === "andando" ? "andando" : "en coche"}</b></div></div>` : "";
+  const tips = forYouTips();
+  const wx = d.tiempo_manana && d.tiempo_manana.fecha === ymd(addDays(new Date(), 1)) ? d.tiempo_manana : null;
 
   return `<div class="grid">
+    ${summaryCard(tips.length ? "c7" : "c12")}
+    ${tips.length ? forYouCard("c5", tips) : ""}
     <div class="c12 quick">
       <button class="qa" data-go="dieta"><span class="e">🍽️</span><span>Apuntar comida</span></button>
       <button class="qa" id="qaWeight"><span class="e">⚖️</span><span>Pesarme</span></button>
       <button class="qa ${restToday ? "on" : ""}" data-rest="${today()}"><span class="e">😴</span><span>${restToday ? "Hoy descanso ✓" : "Hoy descanso"}</span></button>
       <button class="qa" data-go="plan"><span class="e">📅</span><span>Planificar semana</span></button>
     </div>
-    <section class="card hero c8" style="--accent:${rc};--glow:${rc}22"><h3>Recuperación${!isToday ? `<span class="right pending">${staleTag(d.fecha)}</span>` : ""}</h3>
-      <div class="row wrap" style="gap:22px;align-items:center">
-        ${gauge(h.recuperacion, 100, rc, "r", ES.level[h.recuperacion_nivel] || "")}
-        <div class="tiles" style="flex:1;min-width:260px">
-          ${tile("Body Battery", fmt(h.body_battery), "", C.cyan, h.body_battery_al_despertar ? `${h.body_battery_al_despertar} al despertar` : "")}
-          ${tile("Sueño", hm(n.horas), "", C.purple, `nota ${fmt(n.puntuacion)}${n.siesta_min ? ` · siesta ${n.siesta_min}′` : ""}`)}
-          ${tile("VFC", ES.hrv[(d.vfc || {}).estado] || "—", "", (d.vfc || {}).estado === "BALANCED" ? C.green : C.red, (d.vfc || {}).anoche_ms ? `${d.vfc.anoche_ms} ms anoche` : "")}
-          ${tile("FC reposo", fmt(h.fc_reposo), " ppm", C.red, "")}
-          ${tile("Estrés medio", fmt(h.estres_medio), "", h.estres_medio > 40 ? C.orange : C.green, h.estres_medio > 40 ? "algo alto" : "bajo")}
-          ${tile("Gastado", fmt(h.kcal_gastadas), " kcal", C.orange, `${fmt(h.kcal_activas)} activas`)}
-        </div>
-      </div></section>
+    ${glanceSection()}
+    ${readinessCard("c8")}
+    ${loadCard("c4", false) || card("c4", "Forma física", C.cyan, `<div class="muted">Aún sin datos de forma.</div>`)}
 
-    ${card("c4", "Pasos", C.orange, `<div class="row" style="gap:18px">${ring((h.pasos || 0) / (h.objetivo_pasos || GOALS.steps), C.orange, 96, 11, `<span class="num" style="font-size:15px">${Math.round(100 * (h.pasos || 0) / (h.objetivo_pasos || GOALS.steps))}%</span>`)}
-      <div><div class="num big">${fmt(h.pasos)}</div><div class="label">de ${fmt(h.objetivo_pasos || GOALS.steps)} · ${fmt(h.kcal_activas)} kcal activas</div></div></div>
-      <div class="chart short" style="margin-top:12px"><canvas id="chSteps"></canvas></div>`, !isToday ? `<span class="pending">${staleTag(d.fecha)}</span>` : "")}
-
-    ${card("c4", "Hoy", C.orange, `<div class="stack">${shiftLine(t0, "Turno")}${plan(today())}</div>`, `<button class="linkbtn" data-go="plan">Cambiar ›</button>`)}
-    ${card("c4", "Mañana · " + dayName(addDays(new Date(), 1), { weekday: "long", day: "numeric" }), C.yellow, `<div class="stack">${shiftLine(t1, "Turno")}${plan(ymd(addDays(new Date(), 1)))}${t1 && t1.trabaja ? tray : ""}</div>`)}
+    ${card("c4", "Hoy", C.orange, `<div class="stack">${shiftLine(t0, "Turno")}${plan(today())}</div>`, `<button class="linkbtn" data-go="plan">Cambiar ›</button>`, GI.cal)}
+    ${card("c4", "Mañana · " + dayName(addDays(new Date(), 1), { weekday: "long", day: "numeric" }), C.yellow, `<div class="stack">${shiftLine(t1, "Turno")}${plan(ymd(addDays(new Date(), 1)))}${t1 && t1.trabaja ? tray : ""}
+      ${wx ? `<div class="row"><span class="icon">${wx.lluvia_pct >= 50 ? "🌧️" : "🌤️"}</span><div><div class="label">${esc((d.tiempo_hoy || {}).lugar || "Tiempo")}</div><b>${esc(wx.cielo || "")} · ${fmt(wx.min)}–${fmt(wx.max)}°</b>${wx.lluvia_pct ? ` <span class="faint">· lluvia ${wx.lluvia_pct} %</span>` : ""}</div></div>` : ""}</div>`, "", GI.sun)}
     ${card("c4", "Comida de hoy", C.green, `<div class="row" style="gap:16px">${ring(f.kcal / g.kcal, C.green, 96, 11, `<span class="num" style="font-size:15px">${fmt(Math.max(0, g.kcal - f.kcal))}</span>`)}
-      <div style="flex:1"><div class="num mid">${fmt(f.kcal)}<span class="unit">/ ${fmt(g.kcal)} kcal</span></div><div class="label">${fmt(Math.max(0, g.kcal - f.kcal))} kcal te quedan</div>
+      <div style="flex:1"><div class="num mid"><span data-count="${Math.round(f.kcal)}" data-key="food-kcal">${fmt(f.kcal)}</span><span class="unit">/ ${fmt(g.kcal)} kcal</span></div><div class="label">${fmt(Math.max(0, g.kcal - f.kcal))} kcal te quedan</div>
       <div style="margin-top:10px" class="label">Proteína ${fmt(f.protein)} / ${fmt(g.protein)} g</div>${bar(f.protein / g.protein, C.cyan)}</div></div>
       ${f.pend.length ? `<div class="pending" style="margin-top:10px">${f.pend.length} apuntado${f.pend.length > 1 ? "s" : ""} en la web, pendiente de que abras Halo</div>` : ""}
-      <button class="btn green small" style="margin-top:12px" data-go="dieta">Apuntar comida</button>`)}
+      <button class="btn green small" style="margin-top:12px" data-go="dieta">Apuntar comida</button>`, "", GI.food)}
 
-    ${card("c4", "Hábitos de hoy", C.green, `<div class="list">${habits.map((x) => `<button class="item check ${x.on ? "on" : ""}" ${x.auto ? "disabled" : `data-htog="${esc(x.id)}"`}>
+    ${card(suggestionCard() ? "c4" : "c6", "Hábitos de hoy", C.green, `<div class="list">${habits.map((x) => `<button class="item check ${x.on ? "on" : ""}" ${x.auto ? "disabled" : `data-htog="${esc(x.id)}"`}>
       <span class="box">${x.on ? "✓" : ""}</span><span class="icon">${x.emoji}</span><div class="grow t" style="text-align:left">${esc(x.titulo)}</div>${x.auto ? '<span class="faint">automático</span>' : ""}</button>`).join("")}</div>
-      <div class="faint" style="margin-top:8px">${habits.filter((x) => x.on).length} de ${habits.length} · toca para marcar o desmarcar${habits.some((x) => x.pending) ? ' · <span class="pending">pendiente de Halo</span>' : ""}</div>`, `<span class="pill" style="color:${C.green}">${Math.round(100 * habits.filter((x) => x.on).length / Math.max(1, habits.length))}%</span>`)}
+      <div class="faint" style="margin-top:8px">${habits.filter((x) => x.on).length} de ${habits.length} · toca para marcar o desmarcar${habits.some((x) => x.pending) ? ' · <span class="pending">pendiente de Halo</span>' : ""}</div>`, `<span class="pill" style="color:${C.green}">${Math.round(100 * habits.filter((x) => x.on).length / Math.max(1, habits.length))}%</span>`, GI.check)}
 
     ${suggestionCard()}
 
-    ${card("c4", "Tu semana", C.orange, `<div class="stack">
+    ${card(suggestionCard() ? "c4" : "c6", "Tu semana", C.orange, `<div class="stack">
       ${(sem.lo_mejor || []).map((x) => `<div class="row"><span style="color:${C.green}">●</span>${esc(cap(x))}</div>`).join("")}
       ${(sem.para_mejorar || []).length ? `<div class="label" style="margin-top:4px">SIGUIENTE PASO</div>` : ""}
-      ${(sem.para_mejorar || []).slice(0, 3).map((x) => `<div class="row"><span style="color:${C.yellow}">→</span>${esc(cap(x))}</div>`).join("")}</div>`)}
-
-    ${card("c4", "Forma física", C.cyan, `<div class="tiles">
-      ${tile("Fitness (CTL)", fmt(forma.fitness_ctl, 1), "", C.cyan)}
-      ${tile("Fatiga (ATL)", fmt(forma.fatiga_atl, 1), "", C.orange)}
-      ${tile("Forma (TSB)", (forma.forma_tsb > 0 ? "+" : "") + fmt(forma.forma_tsb, 1), "", forma.forma_tsb >= -10 ? C.green : C.yellow)}
-      ${tile("VO2 máx", fmt(d.vo2max, 1), "", C.purple)}</div>
-      <div class="faint" style="margin-top:10px">Forma entre −10 y +5: entrenas bien sin acumular fatiga.</div>`)}
+      ${(sem.para_mejorar || []).slice(0, 3).map((x) => `<div class="row"><span style="color:${C.yellow}">→</span>${esc(cap(x))}</div>`).join("")}</div>`, "", GI.spark)}
   </div>`;
 }
 
 function afterHoy() {
   afterSuggestion();
-  const d = L(), steps = d.pasos_7d || [];
-  chart("chSteps", { type: "bar", data: { labels: steps.map((x) => parseYmd(x.fecha).toLocaleDateString("es-ES", { weekday: "narrow" })), datasets: [{ data: steps.map((x) => x.pasos), backgroundColor: steps.map((x) => x.fecha === today() ? C.orange : "rgba(255,106,43,.35)"), borderRadius: 6 }] },
-    options: { plugins: { legend: { display: false } }, scales: { x: { grid: { display: false } }, y: { display: false } } } });
+  document.querySelectorAll("[data-glance]").forEach((b) => b.onclick = () => openGlance(b.dataset.glance));
+  document.querySelectorAll("[data-schip]").forEach((b) => b.onclick = () => {
+    const go = b.dataset.schip;
+    if (go === "@readiness") return openReadiness();
+    S.tab = go; store.set("halo.tab", go); render(); window.scrollTo({ top: 0 });
+  });
+  const fo = $("#sumFold"); if (fo) fo.onclick = () => { store.set("halo.fold.consejo", store.get("halo.fold.consejo") === "1" ? null : "1"); render(); };
+  const go = $("#glOrder"); if (go) go.onclick = () => { store.set("halo.glance.byMoment", glanceByMoment() ? "0" : null); render(); toast(glanceByMoment() ? "Los mosaicos se ordenan según el momento del día" : "Orden fijo"); };
+  // Las mini gráficas de recuperación y Body Battery tiran del historial (se guarda en el navegador).
+  if (!S.hist && !S.histLoading) loadHistory(false, true);
 }
 
 function viewSueno() {
@@ -936,7 +1285,14 @@ function viewCarrera() {
   return `<div class="grid">
     ${card("c4 hero", "Últimas 4 semanas", C.cyan, `<div class="num big">${fmt(km, 1)}<span class="unit">km</span></div><div class="label">${runs.length} carreras · ${z2} en zona 2</div>
       <div class="tiles" style="margin-top:14px">${tile("VO2 máx", fmt(L().vo2max, 1), "", C.purple)}${tile("Ritmo medio", paceStr(runs.length ? runs.reduce((a, r) => a + (paceSec(r.ritmo_min_km) || 0), 0) / runs.length : null), "/km", C.cyan)}</div>`)}
-    ${card("c8", "Km por semana", C.cyan, `<div class="chart"><canvas id="chKm"></canvas></div>`)}
+    ${card("c8", "Km por semana", C.cyan, `<div class="chart"><canvas id="chKm"></canvas></div>`, "", GI.week)}
+    ${loadCard("c7", true)}
+    ${(() => { const forma = L().forma || {}; return card("c5", "Forma y fatiga", C.cyan, `<div class="tiles">
+      ${tile("Fitness (CTL)", fmt(forma.fitness_ctl, 1), "", C.cyan)}
+      ${tile("Fatiga (ATL)", fmt(forma.fatiga_atl, 1), "", C.orange)}
+      ${tile("Forma (TSB)", (forma.forma_tsb > 0 ? "+" : "") + fmt(forma.forma_tsb, 1), "", forma.forma_tsb >= -10 ? C.green : C.yellow)}
+      ${tile("VO2 máx", fmt(L().vo2max, 1), "", C.purple)}</div>
+      <div class="faint" style="margin-top:10px">Forma entre −10 y +5: entrenas bien sin acumular fatiga. Por debajo de −20, la fatiga manda: toca soltar.</div>`, "", GI.gauge); })()}
     ${paceCard()}
     ${card("c5", "Próximos rodajes", C.orange, (() => { const up = garminWeek().filter((x) => x.carrera && !x.removed && x.fecha >= today()).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 4);
       return `${up.length ? `<div class="list">${up.map((x) => `<div class="item"><span class="icon">🏃</span><div class="grow"><div class="t">${esc(x.nombre)}</div><div class="faint">${shortDay(x.fecha)}${x.pending ? ' · <span class="pending">pendiente</span>' : ""}</div></div></div>`).join("")}</div>` : `<div class="muted">No tienes rodajes programados esta semana.</div>`}
@@ -945,19 +1301,23 @@ function viewCarrera() {
     ${card("c7", "Carreras", C.cyan, (S.selectMode ? `<div class="pending" style="margin-bottom:8px">Elige dos carreras para compararlas (${S.compare.length}/2)</div>` : "") + (runs.length ? `<div class="list">${runs.map((r) => {
       const d = new Date(r.inicio), inZ2 = r.fc_media >= 138 && r.fc_media <= 158;
       return `<button class="item runrow ${S.compare.includes(String(r.id)) ? "sel" : ""}" data-run="${r.id}"><span class="icon">🏃</span><div class="grow" style="text-align:left"><div class="t">${esc(cleanName(r.nombre))}</div><div class="faint">${dayName(d, { weekday: "short", day: "numeric", month: "short" })} · ${fmt(r.duracion_min)}′ · TE ${fmt(r.efecto_aerobico, 1)}</div></div>
-        <div style="text-align:right"><div class="num" style="font-size:18px">${fmt(r.km, 2)} km</div><div class="faint">${esc(r.ritmo_min_km)} /km · <span style="color:${inZ2 ? C.green : C.yellow}">${fmt(r.fc_media)} ppm</span></div></div><span class="chev">›</span></button>`;
-    }).join("")}</div>` : `<div class="empty">Sin carreras en las últimas 4 semanas.</div>`), runs.length > 1 ? `<button class="linkbtn" id="cmpMode">${S.selectMode ? "Cancelar" : "Comparar dos ⇄"}</button>` : "")}
+        <div style="text-align:right"><div class="num" style="font-size:18px">${fmt(r.km, 2)} km</div><div class="faint">${esc(r.ritmo_min_km)} /km · <span style="color:${inZ2 ? C.green : C.yellow}">${fmt(r.fc_media)} ppm</span></div>${r.rendimiento_pct ? `<span class="pill perf" style="color:${r.rendimiento_pct >= 100 ? C.green : r.rendimiento_pct >= 95 ? C.yellow : C.orange}" title="Rendimiento: tu ritmo con este pulso frente a tus 6 semanas anteriores">Rend. ${r.rendimiento_pct} %</span>` : ""}</div><span class="chev">›</span></button>`;
+    }).join("")}</div>` : emptyState(GI.week, "Sin carreras en las últimas 4 semanas", "Cuando corras con el Fénix, aparecerán aquí con su ritmo, pulso y rendimiento.", C.cyan)), runs.length > 1 ? `<button class="linkbtn" id="cmpMode">${S.selectMode ? "Cancelar" : "Comparar dos ⇄"}</button>` : "")}
     <div class="c5 stack" style="gap:16px">
       ${card("", "Eficiencia aeróbica", C.green, `<div class="chart short"><canvas id="chEff"></canvas></div><div class="faint">Ritmo de los kilómetros corriendo (sin calentar ni enfriar andando, sin cinta) llevado a 150 ppm. Más arriba = más rápido con el mismo pulso.</div>`)}
       ${card("", "Zapatillas", C.orange, shoes.length ? shoes.map((z) => `<div style="margin-bottom:12px"><div class="row between"><b>${esc(z.nombre)}</b><span class="muted">${fmt(z.km, 1)} / ${fmt(z.max_km)} km</span></div>${bar(z.km / (z.max_km || 700), z.km / (z.max_km || 700) > .85 ? C.red : C.orange)}</div>`).join("") : `<div class="muted">Sin zapatillas activas.</div>`)}
       ${card("", "Predicciones de carrera", C.purple, `<div class="tiles">${Object.entries(pred).map(([k, v]) => tile(k, esc(v), "", C.purple)).join("")}</div>`)}
+      ${(() => { const u = L().umbral; if (!u || !u.ritmo_min_km) return ""; const zc = [C.dim, C.green, C.yellow, C.orange, C.red];
+        return card("", "Umbral y zonas de ritmo", C.orange, `<div class="tiles">${tile("Ritmo umbral", esc(u.ritmo_min_km), "/km", C.orange)}${tile("Pulso umbral", fmt(u.pulso), " ppm", C.red)}</div>
+          <div class="list" style="margin-top:8px">${(u.zonas_ritmo || []).map((z, i) => { const [a, b] = z.split(": "); return `<div class="item"><span class="zdot" style="background:${zc[i] || C.dim}"></span><div class="grow t">${esc(a)}</div><b class="num">${esc(b || "")}</b></div>`; }).join("")}</div>
+          <div class="faint" style="margin-top:6px">${u.medido_por_reloj ? "Medido por tu Fénix." : "Estimado con tu predicción de 10K (el reloj aún no lo ha medido)."} La calidad del jueves va en Z4.</div>`, "", GI.load); })()}
     </div>
   </div>`;
 }
 function afterCarrera() {
   if (S.comparing) return afterCompare();
   if (S.runId) return afterRun();
-  afterPace();
+  afterPace(); afterLoadChart();
   document.querySelectorAll("[data-run]").forEach((b) => b.onclick = () => {
     if (!S.selectMode) return openRun(b.dataset.run);
     const id = b.dataset.run;
@@ -995,7 +1355,7 @@ function viewFuerza() {
       const color = days == null ? C.dim : days < 2 ? C.yellow : C.green;
       return `<button class="tilebtn" data-muscle="${esc(g)}">${tile(g, days == null ? "—" : days === 0 ? "Hoy" : days === 1 ? "Ayer" : `Hace ${days} d`, "", color, "programar ›")}</button>`;
     }).join("")}</div><div class="faint" style="margin-top:10px">Verde = listo (48 h o más). Amarillo = entrenado hace menos de 2 días. Toca un grupo para programar una sesión.</div>`)}
-    ${card("c7", "Sesiones (4 semanas)", C.orange, acts.length ? `<div class="list">${acts.map((a) => `<div class="item"><span class="icon">🏋️</span><div class="grow"><div class="t">${esc(cleanName(a.nombre))}</div><div class="faint">${dayName(new Date(a.inicio), { weekday: "short", day: "numeric", month: "short" })} · ${fmt(a.duracion_min)}′ · FC ${fmt(a.fc_media)}</div></div><span class="pill">carga ${fmt(a.carga_ajustada)}</span></div>`).join("")}</div>` : `<div class="empty">Sin sesiones de fuerza recientes.</div>`)}
+    ${card("c7", "Sesiones (4 semanas)", C.orange, acts.length ? `<div class="list">${acts.map((a) => `<div class="item"><span class="icon">🏋️</span><div class="grow"><div class="t">${esc(cleanName(a.nombre))}</div><div class="faint">${dayName(new Date(a.inicio), { weekday: "short", day: "numeric", month: "short" })} · ${fmt(a.duracion_min)}′ · FC ${fmt(a.fc_media)}${a.esfuerzo_percibido_1a10 ? ` · esfuerzo ${a.esfuerzo_percibido_1a10}/10` : ""}</div>${a.nota_de_angel ? `<div class="faint" style="font-style:italic">«${esc(a.nota_de_angel)}»</div>` : ""}</div><span class="pill">carga ${fmt(a.carga_ajustada)}</span></div>`).join("")}</div>` : emptyState(GI.load, "Sin sesiones de fuerza recientes", "Empieza la sesión en el modo gimnasio de Halo y saldrá aquí con su carga.", C.orange))}
     ${card("c5", "Apuntar peso del gimnasio", C.green, acts.length ? `<div class="stack">
       <label class="label">Sesión</label><select id="gymAct">${acts.map((a) => `<option value="${a.id}">${esc(cleanName(a.nombre))} · ${new Date(a.inicio).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}</option>`).join("")}</select>
       <label class="label">Ejercicio</label><input type="text" id="gymEx" placeholder="p. ej. Press banca" list="exList"><datalist id="exList">${[...new Set(prog.map((p) => p.ejercicio))].map((e) => `<option value="${esc(e)}">`).join("")}</datalist>
@@ -1053,7 +1413,7 @@ function viewDieta() {
         <button class="grow t linkish" ${e.deleted || (!e.id && e.src === "app") ? "disabled" : `data-meal="${i}"`} title="Editar">${esc(e.nombre)}</button>
         ${e.deleted ? `<span class="pending">se borrará</span><button class="ic" data-undofix="${esc(e.fixId)}" title="Deshacer">↶</button>` : `${e.src === "web" || e.edited ? `<span class="pending">${e.edited ? "cambiada" : "pendiente"}</span>` : ""}<b class="num">${fmt(e.kcal)}</b><span class="faint" style="width:40px;text-align:right">${fmt(e.proteina_g)} g</span>
         ${e.id || e.src === "web" ? `<button class="ic" data-mdel="${i}" title="Borrar">✕</button>` : ""}`}</div>`).join("")}</div>
-      <div class="faint" style="margin-top:10px">Toca una comida para cambiarla. «Pendiente» = guardado aquí; llega a Halo y a Apple Salud al abrir la app.</div>` : `<div class="empty">Aún no hay nada apuntado hoy.</div>`)}
+      <div class="faint" style="margin-top:10px">Toca una comida para cambiarla. «Pendiente» = guardado aquí; llega a Halo y a Apple Salud al abrir la app.</div>` : emptyState(GI.food, "Aún no hay nada apuntado hoy", "Elige un alimento de arriba o usa «+ Otra cosa».", C.green))}
     ${pantryCard()}
     ${card("c6", "Cierra el día", C.cyan, projection(f, burn, tr, g))}
     ${card("c6", "Comido vs gastado (7 días)", C.orange, `<div class="chart"><canvas id="chFood"></canvas></div>`)}
@@ -1298,9 +1658,9 @@ function digest(f) {
   return out;
 }
 
-async function loadHistory(force = false) {
+async function loadHistory(force = false, quiet = false) {
   if (S.histLoading || (S.hist && !force)) return;
-  S.histLoading = true; render();
+  S.histLoading = true; if (!quiet) render();
   const days = {};
   const merge = (dg, priority) => Object.entries(dg).forEach(([d, v]) => {
     days[d] = days[d] || {};
@@ -1320,7 +1680,8 @@ async function loadHistory(force = false) {
     }
   } catch {}
   if (S.latest) merge(digest(S.latest), true);
-  S.hist = days; S.histLoading = false; render();
+  S.hist = days; S.histLoading = false;
+  if (!quiet || !document.querySelector(".modal")) render();
 }
 
 function histSeries(range) {
@@ -1726,7 +2087,8 @@ function render() {
   let body;
   if (!S.latest) body = `<div class="grid">${[8, 4, 4, 4, 4].map((c) => `<div class="c${c} skeleton" style="height:${c === 8 ? 260 : 200}px"></div>`).join("")}</div>`;
   else body = VIEWS[S.tab][0]();
-  root.innerHTML = `<div class="app">
+  const still = S._shownTab === S.tab && !!S.latest; S._shownTab = S.latest ? S.tab : null;
+  root.innerHTML = `<div class="app${still ? " still" : ""}">
     <aside class="side"><div class="brand"><img src="apple-touch-icon.png" alt=""><div><b>Halo</b><small>web</small></div></div><nav class="nav">${nav}</nav>
       <div class="foot">Conectado con tu app Halo</div></aside>
     <main class="main"><div class="top"><div><div class="kicker">${esc(dayName(new Date()))}</div><h1>${esc(title)}</h1></div>
@@ -1747,7 +2109,24 @@ function render() {
     if (age != null && age > 10) toast(`Ya tienes lo último que ha subido Halo (hace ${age < 60 ? Math.round(age) + " min" : Math.round(age / 60) + " h"}). Para datos nuevos, abre Halo en el iPhone y desliza hacia abajo.`);
     else toast("Al día con Halo");
   };
-  if (S.latest) VIEWS[S.tab][1]();
+  if (S.latest) { VIEWS[S.tab][1](); animateNumbers(); }
+}
+
+// Los números se animan al cambiar (como en COROS); la primera vez suben desde 0.
+const _shown = {};
+function animateNumbers() {
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.querySelectorAll("[data-count]").forEach((el) => {
+    const to = Number(el.dataset.count), dec = Number(el.dataset.dec || 0), key = el.dataset.key;
+    if (el.dataset.count === "" || isNaN(to)) return;
+    const from = key && _shown[key] != null ? _shown[key] : 0;
+    if (key) _shown[key] = to;
+    if (reduce || from === to) return;
+    const t0 = performance.now(), dur = 700;
+    const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+      el.textContent = fmt(from + (to - from) * e, dec); if (k < 1 && el.isConnected) requestAnimationFrame(step); else el.textContent = fmt(to, dec); };
+    requestAnimationFrame(step);
+  });
 }
 
 applyTheme(false);
