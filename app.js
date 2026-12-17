@@ -318,6 +318,13 @@ async function toggleRest(date, btn) {
 }
 
 // Hábitos
+// Los que ya marcaste hoy: los guardados en la app (o, si la copia no los trae, los «hecho» de habitos_hoy).
+function habitsDone(key) {
+  const d = L(), saved = appSetting(key);
+  if (Array.isArray(saved)) return new Set(saved);
+  const fromApp = d.fecha === today() && Array.isArray(d.habitos_hoy) ? d.habitos_hoy.filter((x) => !x.auto && x.hecho).map((x) => x.id) : [];
+  return new Set([...fromApp, ...((d.hoy && d.fecha === today() && d.hoy.habitos_marcados) || [])]);
+}
 function habitList() {
   const d = L(), f = foodToday(), g = goals(), h = d.hoy || {};
   const base = d.fecha === today() && d.habitos_hoy ? d.habitos_hoy : [
@@ -325,7 +332,7 @@ function habitList() {
     { id: "proteina", titulo: `Proteína ≥ ${g.protein} g`, auto: true }, { id: "pasos", titulo: "10.000 pasos", auto: true },
     { id: "magnesio", titulo: "Magnesio (2 cápsulas)" }, { id: "dormir", titulo: "En la cama a su hora" }];
   const key = "habits." + today(), q = queuedSetting(key);
-  const manual = new Set(Array.isArray(appSetting(key)) ? appSetting(key) : []);
+  const manual = habitsDone(key);
   queued("habitos", (x) => x.fecha === today()).forEach((x) => manual.add(x.habito));
   const emoji = { creatina: "☕️", pesada: "⚖️", proteina: "🍗", pasos: "🚶", magnesio: "💊", dormir: "🛏️" };
   return base.map((x) => {
@@ -336,7 +343,7 @@ function habitList() {
 }
 async function toggleHabit(id, btn) {
   const key = "habits." + today();
-  const set = new Set(Array.isArray(appSetting(key)) ? appSetting(key) : []);
+  const set = habitsDone(key);
   queued("habitos", (x) => x.fecha === today()).forEach((x) => set.add(x.habito));
   const on = !set.has(id); on ? set.add(id) : set.delete(id);
   await act(btn, () => setSetting(key, [...set], `hábito ${id}`), on ? "Hábito hecho ✓" : "Hábito desmarcado");
